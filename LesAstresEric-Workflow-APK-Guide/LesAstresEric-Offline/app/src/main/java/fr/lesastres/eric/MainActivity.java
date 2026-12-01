@@ -38,6 +38,7 @@ public class MainActivity extends Activity {
   web.setWebViewClient(new WebViewClient() {
    @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
     String url = request.getUrl().toString();
+    if (url.equals("file:///android_asset/manuel-interne")) { showManual(); return true; }
     if (url.equals("https://aistudio.google.com/apikey") || url.equals("https://github.com/ecordier75-cell/astro/blob/HEAD/Manuel_Les_Astres_Eric_2.17.11.pdf")) {
      try { startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))); } catch (android.content.ActivityNotFoundException e) { android.widget.Toast.makeText(MainActivity.this, "Aucun navigateur disponible. Ouvrez le lien dans votre navigateur.", android.widget.Toast.LENGTH_LONG).show(); }
      return true;
@@ -45,6 +46,7 @@ public class MainActivity extends Activity {
     return !url.startsWith("file:///android_asset/");
    }
    @Override public boolean shouldOverrideUrlLoading(WebView view, String url) {
+    if (url.equals("file:///android_asset/manuel-interne")) { showManual(); return true; }
     if (url.equals("https://aistudio.google.com/apikey") || url.equals("https://github.com/ecordier75-cell/astro/blob/HEAD/Manuel_Les_Astres_Eric_2.17.11.pdf")) {
      try { startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))); } catch (android.content.ActivityNotFoundException e) { android.widget.Toast.makeText(MainActivity.this, "Aucun navigateur disponible. Ouvrez le lien dans votre navigateur.", android.widget.Toast.LENGTH_LONG).show(); }
      return true;
@@ -56,6 +58,37 @@ public class MainActivity extends Activity {
   web.addJavascriptInterface(new Bridge(), "AstresAndroid");
   setContentView(web);
   web.loadUrl("file:///android_asset/index.html");
+ }
+ private void showManual() {
+  android.graphics.pdf.PdfRenderer renderer = null;
+  try {
+   java.io.File file = new java.io.File(getCacheDir(), "manuel.pdf");
+   try (java.io.InputStream in = getAssets().open("Manuel_Les_Astres_Eric_2.17.11.pdf"); java.io.FileOutputStream out = new java.io.FileOutputStream(file)) {
+    byte[] buf = new byte[8192]; int n; while ((n=in.read(buf))!=-1) out.write(buf,0,n);
+   }
+   renderer = new android.graphics.pdf.PdfRenderer(android.os.ParcelFileDescriptor.open(file, android.os.ParcelFileDescriptor.MODE_READ_ONLY));
+   final android.graphics.pdf.PdfRenderer pdf = renderer;
+   android.app.Dialog dialog = new android.app.Dialog(this);
+   android.widget.LinearLayout root = new android.widget.LinearLayout(this); root.setOrientation(1); root.setBackgroundColor(0xff12243a);
+   android.widget.Button close = new android.widget.Button(this); close.setText("Fermer le manuel"); root.addView(close); close.setOnClickListener(v -> dialog.dismiss());
+   android.widget.LinearLayout bar = new android.widget.LinearLayout(this);
+   android.widget.Button prev = new android.widget.Button(this), next = new android.widget.Button(this);
+   prev.setText("Précédente"); next.setText("Suivante");
+   android.widget.TextView label = new android.widget.TextView(this); label.setTextColor(0xffffffff); label.setGravity(17);
+   bar.addView(prev,new android.widget.LinearLayout.LayoutParams(0,-2,1)); bar.addView(label,new android.widget.LinearLayout.LayoutParams(0,-1,1)); bar.addView(next,new android.widget.LinearLayout.LayoutParams(0,-2,1)); root.addView(bar);
+   android.widget.ScrollView scroll = new android.widget.ScrollView(this); android.widget.ImageView page = new android.widget.ImageView(this); page.setAdjustViewBounds(true); page.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER); scroll.addView(page,new android.widget.ScrollView.LayoutParams(-1,-2)); root.addView(scroll,new android.widget.LinearLayout.LayoutParams(-1,0,1));
+   final int[] index={0}; final android.graphics.Bitmap[] bitmap={null};
+   Runnable render = () -> {
+    try (android.graphics.pdf.PdfRenderer.Page pg = pdf.openPage(index[0])) {
+     int width = Math.min(1800, Math.max(1000,getResources().getDisplayMetrics().widthPixels)); int height = Math.round(width*(float)pg.getHeight()/pg.getWidth());
+     android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(width,height,android.graphics.Bitmap.Config.ARGB_8888); b.eraseColor(0xffffffff); pg.render(b,null,null,android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+     page.setImageBitmap(b); if(bitmap[0]!=null) bitmap[0].recycle(); bitmap[0]=b; scroll.scrollTo(0,0);
+     label.setText((index[0]+1)+" / "+pdf.getPageCount()); prev.setEnabled(index[0]>0); next.setEnabled(index[0]+1<pdf.getPageCount());
+    } catch(Exception e) { android.widget.Toast.makeText(this,"Page illisible",android.widget.Toast.LENGTH_LONG).show(); }
+   };
+   prev.setOnClickListener(v->{if(index[0]>0){index[0]--;render.run();}}); next.setOnClickListener(v->{if(index[0]+1<pdf.getPageCount()){index[0]++;render.run();}});
+   dialog.setContentView(root); dialog.setOnDismissListener(d->{page.setImageDrawable(null);if(bitmap[0]!=null)bitmap[0].recycle();pdf.close();}); dialog.show(); dialog.getWindow().setLayout(-1,-1); render.run();
+  } catch(Exception e) { if(renderer!=null)try{renderer.close();}catch(Exception ignored){} android.widget.Toast.makeText(this,"Manuel indisponible : vérifiez le PDF dans assets.",android.widget.Toast.LENGTH_LONG).show(); }
  }
  private static final String KEY_ALIAS = "astres_gemini_v1";
  private javax.crypto.SecretKey storageKey(boolean create) throws Exception {
