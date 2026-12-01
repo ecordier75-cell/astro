@@ -67,6 +67,9 @@ public class MainActivity extends Activity {
   return gen.generateKey();
  }
  public class Bridge {
+  @JavascriptInterface public String loadJournal(){return getSharedPreferences("astro_journal",MODE_PRIVATE).getString("entries","[]");}
+  @JavascriptInterface public boolean saveJournal(String value){if(value==null||value.length()>1000000)return false;try{new org.json.JSONArray(value);return getSharedPreferences("astro_journal",MODE_PRIVATE).edit().putString("entries",value).commit();}catch(Exception e){return false;}}
+
   @JavascriptInterface public void saveStudioPng(String data){
    if(data==null||!data.startsWith("data:image/png;base64,")||data.length()>16000000)return;
    try{byte[] bytes=android.util.Base64.decode(data.substring(22),android.util.Base64.DEFAULT);runOnUiThread(()->{studioPng=bytes;android.content.Intent intent=new android.content.Intent(android.content.Intent.ACTION_CREATE_DOCUMENT);intent.addCategory(android.content.Intent.CATEGORY_OPENABLE);intent.setType("image/png");intent.putExtra(android.content.Intent.EXTRA_TITLE,"Les-Astres-Eric.png");try{startActivityForResult(intent,741);}catch(Exception e){studioPng=null;android.widget.Toast.makeText(MainActivity.this,"Sélecteur de fichiers indisponible",android.widget.Toast.LENGTH_LONG).show();}});}catch(Exception e){}
