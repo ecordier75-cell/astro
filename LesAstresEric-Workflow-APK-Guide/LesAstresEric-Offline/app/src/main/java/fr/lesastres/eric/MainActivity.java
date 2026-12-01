@@ -59,6 +59,33 @@ public class MainActivity extends Activity {
   setContentView(web);
   web.loadUrl("file:///android_asset/index.html");
  }
+ private static class ManualPage extends android.view.View {
+  private android.graphics.Bitmap image;
+  private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG);
+  private final android.view.ScaleGestureDetector pinch;
+  private float zoom=1f, x=0f, y=0f, lastX,lastY;
+  private boolean dragging=false;
+  ManualPage(Context context){super(context);setBackgroundColor(0xff12243a);setContentDescription("Page du manuel, zoom et déplacement tactiles");
+   pinch=new android.view.ScaleGestureDetector(context,new android.view.ScaleGestureDetector.SimpleOnScaleGestureListener(){
+    @Override public boolean onScale(android.view.ScaleGestureDetector d){zoomBy(d.getScaleFactor(),d.getFocusX(),d.getFocusY());return true;}
+   });
+  }
+  private float base(){return image==null||getWidth()==0?1f:(float)getWidth()/image.getWidth();}
+  private void clamp(){if(image==null)return;float w=image.getWidth()*base()*zoom,h=image.getHeight()*base()*zoom; x=w<=getWidth()?(getWidth()-w)/2f:Math.max(getWidth()-w,Math.min(0,x)); y=h<=getHeight()?0:Math.max(getHeight()-h,Math.min(0,y));}
+  void resetZoom(){zoom=1f;x=0;y=0;clamp();invalidate();}
+  void setImageBitmap(android.graphics.Bitmap b){image=b;resetZoom();}
+  void zoomBy(float factor,float fx,float fy){if(image==null)return;float old=zoom;zoom=Math.max(1f,Math.min(4f,zoom*factor));float ratio=zoom/old;x=fx-(fx-x)*ratio;y=fy-(fy-y)*ratio;clamp();invalidate();}
+  @Override protected void onSizeChanged(int w,int h,int ow,int oh){super.onSizeChanged(w,h,ow,oh);resetZoom();}
+  @Override protected void onDraw(android.graphics.Canvas c){super.onDraw(c);if(image==null||image.isRecycled())return;float scale=base()*zoom;c.drawBitmap(image,null,new android.graphics.RectF(x,y,x+image.getWidth()*scale,y+image.getHeight()*scale),paint);}
+  @Override public boolean onTouchEvent(android.view.MotionEvent e){pinch.onTouchEvent(e);switch(e.getActionMasked()){
+   case android.view.MotionEvent.ACTION_DOWN:lastX=e.getX();lastY=e.getY();dragging=true;return true;
+   case android.view.MotionEvent.ACTION_POINTER_DOWN:dragging=false;return true;
+   case android.view.MotionEvent.ACTION_POINTER_UP:dragging=false;return true;
+   case android.view.MotionEvent.ACTION_MOVE:if(!pinch.isInProgress()&&e.getPointerCount()==1){float nx=e.getX(),ny=e.getY();if(dragging){x+=nx-lastX;y+=ny-lastY;clamp();invalidate();}lastX=nx;lastY=ny;dragging=true;}return true;
+   case android.view.MotionEvent.ACTION_UP:case android.view.MotionEvent.ACTION_CANCEL:dragging=false;return true;
+   default:return true;
+  }}
+ }
  private void showManual() {
   android.graphics.pdf.PdfRenderer renderer = null;
   try {
@@ -76,18 +103,24 @@ public class MainActivity extends Activity {
    prev.setText("Précédente"); next.setText("Suivante");
    android.widget.TextView label = new android.widget.TextView(this); label.setTextColor(0xffffffff); label.setGravity(17);
    bar.addView(prev,new android.widget.LinearLayout.LayoutParams(0,-2,1)); bar.addView(label,new android.widget.LinearLayout.LayoutParams(0,-1,1)); bar.addView(next,new android.widget.LinearLayout.LayoutParams(0,-2,1)); root.addView(bar);
-   android.widget.ScrollView scroll = new android.widget.ScrollView(this); android.widget.ImageView page = new android.widget.ImageView(this); page.setAdjustViewBounds(true); page.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER); scroll.addView(page,new android.widget.ScrollView.LayoutParams(-1,-2)); root.addView(scroll,new android.widget.LinearLayout.LayoutParams(-1,0,1));
+   android.widget.LinearLayout zoomBar = new android.widget.LinearLayout(this);
+   ManualPage page = new ManualPage(this);
+   android.widget.Button minus = new android.widget.Button(this), reset = new android.widget.Button(this), plus = new android.widget.Button(this);
+   minus.setText("−"); reset.setText("Taille initiale"); plus.setText("+");
+   zoomBar.addView(minus,new android.widget.LinearLayout.LayoutParams(0,-2,1)); zoomBar.addView(reset,new android.widget.LinearLayout.LayoutParams(0,-2,2)); zoomBar.addView(plus,new android.widget.LinearLayout.LayoutParams(0,-2,1)); root.addView(zoomBar);
+   minus.setOnClickListener(v->page.zoomBy(0.8f,page.getWidth()/2f,page.getHeight()/2f)); plus.setOnClickListener(v->page.zoomBy(1.25f,page.getWidth()/2f,page.getHeight()/2f)); reset.setOnClickListener(v->page.resetZoom());
+   root.addView(page,new android.widget.LinearLayout.LayoutParams(-1,0,1));
    final int[] index={0}; final android.graphics.Bitmap[] bitmap={null};
    Runnable render = () -> {
     try (android.graphics.pdf.PdfRenderer.Page pg = pdf.openPage(index[0])) {
-     int width = Math.min(1800, Math.max(1000,getResources().getDisplayMetrics().widthPixels)); int height = Math.round(width*(float)pg.getHeight()/pg.getWidth());
+     int width = 2400; int height = Math.round(width*(float)pg.getHeight()/pg.getWidth());
      android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(width,height,android.graphics.Bitmap.Config.ARGB_8888); b.eraseColor(0xffffffff); pg.render(b,null,null,android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
-     page.setImageBitmap(b); if(bitmap[0]!=null) bitmap[0].recycle(); bitmap[0]=b; scroll.scrollTo(0,0);
+     page.setImageBitmap(b); if(bitmap[0]!=null) bitmap[0].recycle(); bitmap[0]=b;
      label.setText((index[0]+1)+" / "+pdf.getPageCount()); prev.setEnabled(index[0]>0); next.setEnabled(index[0]+1<pdf.getPageCount());
     } catch(Exception e) { android.widget.Toast.makeText(this,"Page illisible",android.widget.Toast.LENGTH_LONG).show(); }
    };
    prev.setOnClickListener(v->{if(index[0]>0){index[0]--;render.run();}}); next.setOnClickListener(v->{if(index[0]+1<pdf.getPageCount()){index[0]++;render.run();}});
-   dialog.setContentView(root); dialog.setOnDismissListener(d->{page.setImageDrawable(null);if(bitmap[0]!=null)bitmap[0].recycle();pdf.close();}); dialog.show(); dialog.getWindow().setLayout(-1,-1); render.run();
+   dialog.setContentView(root); dialog.setOnDismissListener(d->{page.setImageBitmap(null);if(bitmap[0]!=null)bitmap[0].recycle();pdf.close();}); dialog.show(); dialog.getWindow().setLayout(-1,-1); render.run();
   } catch(Exception e) { if(renderer!=null)try{renderer.close();}catch(Exception ignored){} android.widget.Toast.makeText(this,"Manuel indisponible : vérifiez le PDF dans assets.",android.widget.Toast.LENGTH_LONG).show(); }
  }
  private static final String KEY_ALIAS = "astres_gemini_v1";
