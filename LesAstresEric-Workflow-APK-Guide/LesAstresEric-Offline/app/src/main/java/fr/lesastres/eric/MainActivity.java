@@ -19,9 +19,9 @@ import android.webkit.JavascriptInterface;
 
 public class MainActivity extends Activity {
  private WebView web;
- // Test uniquement : ne pas remplacer par les identifiants réels avant validation.
- private static final String BANNER = "ca-app-pub-3940256099942544/6300978111";
- private static final String REWARD = "ca-app-pub-3940256099942544/5224354917";
+ // Debug : annonces de test. Release : identifiants de production.
+ private static final String BANNER = BuildConfig.DEBUG ? "ca-app-pub-3940256099942544/6300978111" : "ca-app-pub-6133833109928352/6677686343";
+ private static final String REWARD = BuildConfig.DEBUG ? "ca-app-pub-3940256099942544/5224354917" : "ca-app-pub-6133833109928352/9571442997";
  private ConsentInformation consent;
  private FrameLayout adSlot;
  private AdView banner;
@@ -42,7 +42,7 @@ public class MainActivity extends Activity {
    banner.setAdListener(new AdListener(){@Override public void onAdLoaded(){adSlot.setVisibility(android.view.View.VISIBLE);}
     @Override public void onAdFailedToLoad(LoadAdError error){adSlot.setVisibility(android.view.View.GONE);}});
    adSlot.addView(banner,new FrameLayout.LayoutParams(-2,-2,android.view.Gravity.CENTER));
-   banner.loadAd(new AdRequest.Builder().build()); loadReward();
+   banner.loadAd(new AdRequest.Builder().build()); if(BuildConfig.DEBUG)loadReward();
   }));
  }
  private void loadReward(){
@@ -56,6 +56,7 @@ public class MainActivity extends Activity {
  private void adMessage(String msg){if(!isDestroyed())web.evaluateJavascript("(function(){var e=document.getElementById('adRewardStatus');if(e)e.textContent="+org.json.JSONObject.quote(msg)+";})()",null);}
  private void showReward(){
   if(consent==null || !consent.canRequestAds()){adMessage("Publicité indisponible : consentement ou connexion.");return;}
+  if(!BuildConfig.DEBUG){adMessage("Les analyses financées par publicité ne sont pas encore disponibles.");return;}
   if(rewardShowing)return;
   if(reward==null){loadReward();adMessage("Annonce non disponible. Réessayez plus tard.");return;}
   RewardedAd ad=reward;reward=null;rewardShowing=true;
@@ -122,7 +123,7 @@ public class MainActivity extends Activity {
   android.graphics.pdf.PdfRenderer renderer = null;
   try {
    java.io.File file = new java.io.File(getCacheDir(), "manuel.pdf");
-   try (java.io.InputStream in = getAssets().open("Manuel_Les_Astres_Eric_2.17.11.pdf"); java.io.FileOutputStream out = new java.io.FileOutputStream(file)) {
+   try (java.io.InputStream in = getAssets().open("Manuel_Les_Astres_Eric_3.1.pdf"); java.io.FileOutputStream out = new java.io.FileOutputStream(file)) {
     byte[] buf = new byte[8192]; int n; while ((n=in.read(buf))!=-1) out.write(buf,0,n);
    }
    renderer = new android.graphics.pdf.PdfRenderer(android.os.ParcelFileDescriptor.open(file, android.os.ParcelFileDescriptor.MODE_READ_ONLY));
@@ -135,18 +136,23 @@ public class MainActivity extends Activity {
    prev.setText("Précédente"); next.setText("Suivante");
    android.widget.TextView label = new android.widget.TextView(this); label.setTextColor(0xffffffff); label.setGravity(17);
    bar.addView(prev,new android.widget.LinearLayout.LayoutParams(0,-2,1)); bar.addView(label,new android.widget.LinearLayout.LayoutParams(0,-1,1)); bar.addView(next,new android.widget.LinearLayout.LayoutParams(0,-2,1)); root.addView(bar);
-   android.widget.ScrollView scroll = new android.widget.ScrollView(this); android.widget.ImageView page = new android.widget.ImageView(this); page.setAdjustViewBounds(true); page.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER); scroll.addView(page,new android.widget.ScrollView.LayoutParams(-1,-2)); root.addView(scroll,new android.widget.LinearLayout.LayoutParams(-1,0,1));
-   final int[] index={0}; final android.graphics.Bitmap[] bitmap={null};
+   android.widget.LinearLayout zoomBar=new android.widget.LinearLayout(this);
+   android.widget.Button minus=new android.widget.Button(this), plus=new android.widget.Button(this);
+   minus.setText("Zoom −");plus.setText("Zoom +");zoomBar.addView(minus,new android.widget.LinearLayout.LayoutParams(0,-2,1));zoomBar.addView(plus,new android.widget.LinearLayout.LayoutParams(0,-2,1));root.addView(zoomBar);
+   WebView page=new WebView(this);page.getSettings().setJavaScriptEnabled(false);page.getSettings().setAllowFileAccess(false);page.getSettings().setAllowContentAccess(false);page.getSettings().setSupportZoom(true);page.getSettings().setBuiltInZoomControls(true);page.getSettings().setDisplayZoomControls(false);page.getSettings().setUseWideViewPort(true);page.getSettings().setLoadWithOverviewMode(true);root.addView(page,new android.widget.LinearLayout.LayoutParams(-1,0,1));
+   minus.setOnClickListener(v->page.zoomOut());plus.setOnClickListener(v->page.zoomIn());
+   final int[] index={0};
    Runnable render = () -> {
     try (android.graphics.pdf.PdfRenderer.Page pg = pdf.openPage(index[0])) {
-     int width = Math.min(1800, Math.max(1000,getResources().getDisplayMetrics().widthPixels)); int height = Math.round(width*(float)pg.getHeight()/pg.getWidth());
+     int width = Math.min(2400, Math.max(1600,getResources().getDisplayMetrics().widthPixels*2)); int height = Math.round(width*(float)pg.getHeight()/pg.getWidth());
      android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(width,height,android.graphics.Bitmap.Config.ARGB_8888); b.eraseColor(0xffffffff); pg.render(b,null,null,android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
-     page.setImageBitmap(b); if(bitmap[0]!=null) bitmap[0].recycle(); bitmap[0]=b; scroll.scrollTo(0,0);
+     java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream(); b.compress(android.graphics.Bitmap.CompressFormat.PNG,100,bytes);b.recycle();
+     page.loadDataWithBaseURL(null,"<html><head><meta name=\"viewport\" content=\"width=device-width, initial-scale=1, maximum-scale=5, user-scalable=yes\"></head><body style=\"margin:0\"><img style=\"width:100%;height:auto\" src=\"data:image/png;base64,"+android.util.Base64.encodeToString(bytes.toByteArray(),android.util.Base64.NO_WRAP)+"\"></body></html>","text/html","UTF-8",null);
      label.setText((index[0]+1)+" / "+pdf.getPageCount()); prev.setEnabled(index[0]>0); next.setEnabled(index[0]+1<pdf.getPageCount());
     } catch(Exception e) { android.widget.Toast.makeText(this,"Page illisible",android.widget.Toast.LENGTH_LONG).show(); }
    };
    prev.setOnClickListener(v->{if(index[0]>0){index[0]--;render.run();}}); next.setOnClickListener(v->{if(index[0]+1<pdf.getPageCount()){index[0]++;render.run();}});
-   dialog.setContentView(root); dialog.setOnDismissListener(d->{page.setImageDrawable(null);if(bitmap[0]!=null)bitmap[0].recycle();pdf.close();}); dialog.show(); dialog.getWindow().setLayout(-1,-1); render.run();
+   dialog.setContentView(root); dialog.setOnDismissListener(d->{page.destroy();pdf.close();}); dialog.show(); dialog.getWindow().setLayout(-1,-1); render.run();
   } catch(Exception e) { if(renderer!=null)try{renderer.close();}catch(Exception ignored){} android.widget.Toast.makeText(this,"Manuel indisponible : vérifiez le PDF dans assets.",android.widget.Toast.LENGTH_LONG).show(); }
  }
  private static final String KEY_ALIAS = "astres_gemini_v1";
@@ -159,6 +165,8 @@ public class MainActivity extends Activity {
   return gen.generateKey();
  }
  public class Bridge {
+  @JavascriptInterface public boolean isAdTest(){return BuildConfig.DEBUG;}
+  @JavascriptInterface public void openManual(){runOnUiThread(()->showManual());}
   @JavascriptInterface public void testReward(){runOnUiThread(()->showReward());}
   @JavascriptInterface public void privacyAds(){runOnUiThread(()->{
    if(consent==null)return;
