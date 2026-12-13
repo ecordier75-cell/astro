@@ -27,6 +27,7 @@ public class MainActivity extends Activity {
  private AdView banner;
  private RewardedAd reward;
  private boolean adsStarted, rewardLoading, rewardShowing;
+ private boolean liveRewardAllowed=false, rewardPreparing=false, quotaBusy=false;
  private void setupAds() {
   consent = UserMessagingPlatform.getConsentInformation(this);
   consent.requestConsentInfoUpdate(this,new ConsentRequestParameters.Builder().build(),
@@ -42,11 +43,11 @@ public class MainActivity extends Activity {
    banner.setAdListener(new AdListener(){@Override public void onAdLoaded(){adSlot.setVisibility(android.view.View.VISIBLE);}
     @Override public void onAdFailedToLoad(LoadAdError error){adSlot.setVisibility(android.view.View.GONE);}});
    adSlot.addView(banner,new FrameLayout.LayoutParams(-2,-2,android.view.Gravity.CENTER));
-   banner.loadAd(new AdRequest.Builder().build()); if(BuildConfig.DEBUG)loadReward();
+   banner.loadAd(new AdRequest.Builder().build()); loadReward();
   }));
  }
  private void loadReward(){
-  if(!adsStarted || !consent.canRequestAds() || rewardLoading || reward!=null || isDestroyed())return;
+  if(!adsStarted || !consent.canRequestAds() || rewardLoading || reward!=null || isDestroyed() || (!BuildConfig.DEBUG && !liveRewardAllowed))return;
   rewardLoading=true;
   RewardedAd.load(this,REWARD,new AdRequest.Builder().build(),new RewardedAdLoadCallback(){
    @Override public void onAdLoaded(RewardedAd ad){rewardLoading=false;reward=ad;}
@@ -56,18 +57,50 @@ public class MainActivity extends Activity {
  private void adMessage(String msg){if(!isDestroyed())web.evaluateJavascript("(function(){var e=document.getElementById('adRewardStatus');if(e)e.textContent="+org.json.JSONObject.quote(msg)+";})()",null);}
  private void showReward(){
   if(consent==null || !consent.canRequestAds()){adMessage("Publicité indisponible : consentement ou connexion.");return;}
-  if(!BuildConfig.DEBUG){adMessage("Les analyses financées par publicité ne sont pas encore disponibles.");return;}
-  if(rewardShowing)return;
-  if(reward==null){loadReward();adMessage("Annonce non disponible. Réessayez plus tard.");return;}
-  RewardedAd ad=reward;reward=null;rewardShowing=true;
+  if(rewardShowing || rewardPreparing)return;
+  if(BuildConfig.DEBUG){
+   if(reward==null){loadReward();adMessage("Annonce de test non disponible. Réessayez plus tard.");return;}
+   presentReward(null,null,true);return;
+  }
+  final String t=loadBetaToken();if(!validBetaToken(t)){adMessage("Configurez IONOS avant de demander une publicité.");return;}
+  rewardPreparing=true;adMessage("Vérification de la disponibilité…");
+  new Thread(()->{try{
+   org.json.JSONObject r=betaHttp(t,"status","",false,"android-pub.php");
+   if(r.optInt("http_status")!=200 || !r.optBoolean("real_rewards_enabled")){
+    runOnUiThread(()->{rewardPreparing=false;liveRewardAllowed=false;reward=null;adMessage("Récompenses réelles désactivées pendant la bêta.");});return;
+   }
+   runOnUiThread(()->{
+    if(isDestroyed()){rewardPreparing=false;return;}
+    liveRewardAllowed=true;
+    if(reward==null){rewardPreparing=false;loadReward();adMessage("Chargement de l'annonce. Réessayez dans quelques instants.");return;}
+    new Thread(()->{try{
+     org.json.JSONObject p=betaHttp(t,"prepare","",false,"android-pub.php");
+     String uid=p.optString("user_id"),nonce=p.optString("custom_data");
+     if(p.optInt("http_status")!=200 || !uid.equals("eric_beta") || !nonce.matches("[a-f0-9]{64}"))throw new java.io.IOException();
+     runOnUiThread(()->{rewardPreparing=false;if(!isDestroyed()&&t.equals(loadBetaToken())&&consent.canRequestAds())presentReward(uid,nonce,false);});
+    }catch(Exception e){runOnUiThread(()->{rewardPreparing=false;adMessage("Autorisation publicitaire indisponible.");});}}).start();
+   });
+  }catch(Exception e){runOnUiThread(()->{rewardPreparing=false;adMessage("Serveur publicitaire indisponible.");});}}).start();
+ }
+ private void presentReward(String uid,String nonce,boolean test){
+  if(isDestroyed()||reward==null||rewardShowing||consent==null||!consent.canRequestAds())return;
+  RewardedAd ad=reward;reward=null;rewardShowing=true;final boolean[] earned={false};
+  if(!test)ad.setServerSideVerificationOptions(new ServerSideVerificationOptions.Builder().setUserId(uid).setCustomData(nonce).build());
   ad.setFullScreenContentCallback(new FullScreenContentCallback(){
-   @Override public void onAdDismissedFullScreenContent(){rewardShowing=false;loadReward();}
+   @Override public void onAdDismissedFullScreenContent(){rewardShowing=false;loadReward();refreshQuota();if(!test&&earned[0]){android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());for(int delay:new int[]{3000,8000,20000})handler.postDelayed(()->{if(!isDestroyed())refreshQuota();},delay);}}
    @Override public void onAdFailedToShowFullScreenContent(AdError e){rewardShowing=false;adMessage("Annonce indisponible.");loadReward();}
   });
-  ad.show(this,item -> adMessage("Récompense de test obtenue. Aucune analyse payante déclenchée."));
+  ad.show(this,item->{earned[0]=true;adMessage(test?"Annonce de test terminée : aucun crédit réel attribué.":"Annonce terminée. En attente de la confirmation Google ; actualisez le solde si nécessaire.");});
+ }
+ private void quotaMessage(String msg){if(web!=null&&!isDestroyed())web.evaluateJavascript("(function(){var e=document.getElementById('ionosQuota');if(e)e.textContent="+org.json.JSONObject.quote(msg)+";})()",null);}
+ private void refreshQuota(){
+  if(isDestroyed()||quotaBusy||betaBusy)return;
+  final String t=loadBetaToken();if(!validBetaToken(t)){quotaMessage("IONOS : jeton à configurer");return;}
+  quotaBusy=true;quotaMessage("IONOS : actualisation du quota…");
+  new Thread(()->{String msg;try{org.json.JSONObject r=betaCall(t,"status","",false);if(r.optInt("http_status")!=200)msg="IONOS : quota indisponible (HTTP "+r.optInt("http_status")+")";else msg="Analyse gratuite : "+(r.optBoolean("gratuit_disponible")?"disponible":"utilisée")+" • Crédits vérifiés : "+r.optInt("credits_verifies_disponibles");}catch(Exception e){msg="IONOS : quota indisponible hors connexion";}final String value=msg;runOnUiThread(()->{quotaBusy=false;if(!isDestroyed()){if(t.equals(loadBetaToken()))quotaMessage(value);else refreshQuota();}});}).start();
  }
  @Override protected void onPause(){if(banner!=null)banner.pause();super.onPause();}
- @Override protected void onResume(){super.onResume();if(banner!=null)banner.resume();}
+ @Override protected void onResume(){super.onResume();if(banner!=null)banner.resume();refreshQuota();}
  @Override protected void onDestroy(){if(banner!=null)banner.destroy();super.onDestroy();}
 
  private String betaToken="";
@@ -97,7 +130,7 @@ public class MainActivity extends Activity {
   android.widget.EditText token=new android.widget.EditText(this);token.setHint("Jeton Android bêta (pas le jeton pilote)");token.setSingleLine(true);token.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);token.setTransformationMethod(android.text.method.PasswordTransformationMethod.getInstance());token.setText(betaToken.isEmpty()?loadBetaToken():betaToken);panel.addView(token);
   android.widget.TextView tokenInfo=new android.widget.TextView(this);panel.addView(tokenInfo);
   android.widget.Button erase=new android.widget.Button(this);erase.setText("Effacer le jeton");panel.addView(erase);
-  erase.setOnClickListener(v->{betaToken="";getSharedPreferences("beta_private",MODE_PRIVATE).edit().remove("encrypted").apply();token.setText("");token.requestFocus();});
+  erase.setOnClickListener(v->{betaToken="";getSharedPreferences("beta_private",MODE_PRIVATE).edit().remove("encrypted").apply();token.setText("");token.requestFocus();quotaMessage("IONOS : jeton à configurer");});
   android.widget.EditText question=new android.widget.EditText(this);question.setHint("Question astrologique, sans données personnelles");question.setMinLines(2);panel.addView(question);
   android.widget.CheckBox deep=new android.widget.CheckBox(this);deep.setText("Analyse approfondie");panel.addView(deep);
   android.widget.TextView result=new android.widget.TextView(this);result.setTextIsSelectable(true);panel.addView(result);
@@ -118,12 +151,14 @@ public class MainActivity extends Activity {
   android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(panel);
   status.setOnClickListener(v->{betaToken=token.getText().toString().trim();saveBetaToken(betaToken);betaRequest("status","",false,result);});
   analyse.setOnClickListener(v->{betaToken=token.getText().toString().trim();saveBetaToken(betaToken);String q=question.getText().toString().trim();if(q.isEmpty()){result.setText("Saisissez une question.");return;}new android.app.AlertDialog.Builder(this).setMessage("Votre question sera envoyée à IONOS puis à Google Gemini. Une analyse gratuite ou un crédit sera consommé. Continuer ?").setNegativeButton("Annuler",null).setPositiveButton("Continuer",(d,w)->betaRequest("analyse",q,deep.isChecked(),result)).show();});
-  new android.app.AlertDialog.Builder(this).setTitle("Éric IA — bêta privée IONOS (bêta 2)").setView(scroll).setPositiveButton("Fermer",null).show();
+  new android.app.AlertDialog.Builder(this).setTitle("Éric IA — bêta privée IONOS (bêta 4)").setView(scroll).setPositiveButton("Fermer",null).show();
  }
- private org.json.JSONObject betaCall(String token,String action,String question,boolean deep) throws Exception {
+ private org.json.JSONObject betaCall(String token,String action,String question,boolean deep) throws Exception {return betaHttp(token,action,question,deep,"android-beta.php");}
+ private org.json.JSONObject betaHttp(String token,String action,String question,boolean deep,String endpoint) throws Exception {
+  if(!endpoint.equals("android-beta.php")&&!endpoint.equals("android-pub.php"))throw new java.io.IOException();
   javax.net.ssl.HttpsURLConnection c=null;
   try {
-   c=(javax.net.ssl.HttpsURLConnection)new java.net.URL("https://astres.jeboost.com/api/android-beta.php").openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(10000);c.setReadTimeout(45000);c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("X-Astres-Beta-Token",token);c.setRequestProperty("Content-Type","application/x-www-form-urlencoded; charset=UTF-8");
+   c=(javax.net.ssl.HttpsURLConnection)new java.net.URL("https://astres.jeboost.com/api/"+endpoint).openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(10000);c.setReadTimeout(45000);c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("X-Astres-Beta-Token",token);c.setRequestProperty("Content-Type","application/x-www-form-urlencoded; charset=UTF-8");
    String body="action="+action+"&mode="+(deep?"approfondi":"rapide")+"&question="+java.net.URLEncoder.encode(question,"UTF-8");try(java.io.OutputStream o=c.getOutputStream()){o.write(body.getBytes(java.nio.charset.StandardCharsets.UTF_8));}
    int code=c.getResponseCode();
    try(java.io.InputStream in=code==200?c.getInputStream():c.getErrorStream();java.io.ByteArrayOutputStream o=new java.io.ByteArrayOutputStream()){
@@ -135,7 +170,7 @@ public class MainActivity extends Activity {
  private void betaRequest(String action,String question,boolean deep,android.widget.TextView result){
   if(betaBusy)return;final String token=betaToken;if(!validBetaToken(token)){result.setText("Jeton Android invalide.");return;}
   betaBusy=true;result.setText("Connexion en cours…");
-  new Thread(()->{String message;try{org.json.JSONObject r=betaCall(token,action,question,deep);int code=r.optInt("http_status");message=code!=200?"HTTP "+code+" : "+r.optString("error","Erreur serveur"):action.equals("status")?"Analyse gratuite : "+(r.optBoolean("gratuit_disponible")?"disponible":"utilisée")+"\nCrédits vérifiés : "+r.optInt("credits_verifies_disponibles"):r.optString("analyse")+"\n\nDurée serveur : "+r.optDouble("duree_secondes")+" s";}catch(Exception e){message="Connexion impossible ou réponse invalide.";}final String m=message;runOnUiThread(()->{betaBusy=false;if(!isDestroyed()){result.setText(m);result.post(()->{android.view.ViewParent p=result.getParent();if(p instanceof android.widget.LinearLayout && p.getParent() instanceof android.widget.ScrollView)((android.widget.ScrollView)p.getParent()).smoothScrollTo(0,result.getTop());});}});}).start();
+  new Thread(()->{String message;try{org.json.JSONObject r=betaCall(token,action,question,deep);int code=r.optInt("http_status");message=code!=200?"HTTP "+code+" : "+r.optString("error","Erreur serveur"):action.equals("status")?"Analyse gratuite : "+(r.optBoolean("gratuit_disponible")?"disponible":"utilisée")+"\nCrédits vérifiés : "+r.optInt("credits_verifies_disponibles"):r.optString("analyse")+"\n\nDurée serveur : "+r.optDouble("duree_secondes")+" s";}catch(Exception e){message="Connexion impossible ou réponse invalide.";}final String m=message;runOnUiThread(()->{betaBusy=false;if(!isDestroyed()){result.setText(m);refreshQuota();result.post(()->{android.view.ViewParent p=result.getParent();if(p instanceof android.widget.LinearLayout && p.getParent() instanceof android.widget.ScrollView)((android.widget.ScrollView)p.getParent()).smoothScrollTo(0,result.getTop());});}});}).start();
  }
  private byte[] studioPng;
  @Override protected void onActivityResult(int requestCode,int resultCode,android.content.Intent data){
@@ -232,6 +267,7 @@ public class MainActivity extends Activity {
   return gen.generateKey();
  }
  public class Bridge {
+  @JavascriptInterface public void refreshIonosQuota(){runOnUiThread(()->refreshQuota());}
   @JavascriptInterface public boolean hasBetaToken(){return validBetaToken(loadBetaToken());}
   @JavascriptInterface public void ionos(String prompt,boolean deep,String id){
    if(!id.matches("[0-9]+"))return;
@@ -244,7 +280,7 @@ public class MainActivity extends Activity {
      org.json.JSONObject r=betaCall(t,"analyse",prompt,deep);if(r.optInt("http_status")!=200)raw=new org.json.JSONObject().put("error",r.optString("error","Erreur IONOS")).toString();
      else raw=new org.json.JSONObject().put("candidates",new org.json.JSONArray().put(new org.json.JSONObject().put("content",new org.json.JSONObject().put("parts",new org.json.JSONArray().put(new org.json.JSONObject().put("text",r.optString("analyse"))))))).toString();
     }catch(Exception e){try{raw=new org.json.JSONObject().put("error",e instanceof IllegalArgumentException?e.getMessage():"Connexion IONOS impossible.").toString();}catch(Exception ignored){raw="{}";}}
-    final String response=raw;runOnUiThread(()->{betaBusy=false;if(!isDestroyed())web.evaluateJavascript("window.receiveGemini("+id+","+org.json.JSONObject.quote(response)+")",null);});}).start();
+    final String response=raw;runOnUiThread(()->{betaBusy=false;if(!isDestroyed()){web.evaluateJavascript("window.receiveGemini("+id+","+org.json.JSONObject.quote(response)+")",null);refreshQuota();}});}).start();
    });
   }
   @JavascriptInterface public void openBeta(){runOnUiThread(()->betaDialog());}
