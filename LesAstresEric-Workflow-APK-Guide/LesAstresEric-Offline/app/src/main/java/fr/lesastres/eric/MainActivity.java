@@ -72,21 +72,41 @@ public class MainActivity extends Activity {
 
  private String betaToken="";
  private boolean betaBusy=false;
+ private static boolean validBetaToken(String value){
+  if(value==null || !value.matches("[A-Za-z0-9+/]{43}=")) return false;
+  try { return android.util.Base64.decode(value,android.util.Base64.NO_WRAP).length==32; }
+  catch(IllegalArgumentException e){return false;}
+ }
  private void betaDialog(){
   android.widget.LinearLayout panel=new android.widget.LinearLayout(this);panel.setOrientation(1);panel.setPadding(24,12,24,12);
-  android.widget.EditText token=new android.widget.EditText(this);token.setHint("Jeton Android bêta (pas le jeton pilote)");token.setInputType(129);token.setText(betaToken);panel.addView(token);
+  android.widget.EditText token=new android.widget.EditText(this);token.setHint("Jeton Android bêta (pas le jeton pilote)");token.setInputType(129);token.setSingleLine(true);token.setText(betaToken);panel.addView(token);
+  android.widget.TextView tokenInfo=new android.widget.TextView(this);panel.addView(tokenInfo);
+  android.widget.Button erase=new android.widget.Button(this);erase.setText("Effacer le jeton");panel.addView(erase);
+  erase.setOnClickListener(v->{betaToken="";token.setText("");token.requestFocus();});
   android.widget.EditText question=new android.widget.EditText(this);question.setHint("Question astrologique, sans données personnelles");question.setMinLines(2);panel.addView(question);
   android.widget.CheckBox deep=new android.widget.CheckBox(this);deep.setText("Analyse approfondie");panel.addView(deep);
   android.widget.TextView result=new android.widget.TextView(this);result.setTextIsSelectable(true);panel.addView(result);
   android.widget.Button status=new android.widget.Button(this);status.setText("Consulter mon quota");panel.addView(status);
   android.widget.Button analyse=new android.widget.Button(this);analyse.setText("Analyser via IONOS");panel.addView(analyse);
+  Runnable refreshToken=()->{
+   String value=token.getText().toString().trim();boolean valid=validBetaToken(value);
+   tokenInfo.setText(value.length()+" / 44 caractères — "+(valid?"format correct":"format incorrect"));
+   tokenInfo.setTextColor(valid?0xff16743a:0xffb00020);
+   status.setEnabled(valid);analyse.setEnabled(valid);
+  };
+  token.addTextChangedListener(new android.text.TextWatcher(){
+   @Override public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+   @Override public void onTextChanged(CharSequence s,int start,int before,int count){refreshToken.run();}
+   @Override public void afterTextChanged(android.text.Editable e){}
+  });
+  refreshToken.run();
   android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(panel);
   status.setOnClickListener(v->{betaToken=token.getText().toString().trim();betaRequest("status","",false,result);});
   analyse.setOnClickListener(v->{betaToken=token.getText().toString().trim();String q=question.getText().toString().trim();if(q.isEmpty()){result.setText("Saisissez une question.");return;}new android.app.AlertDialog.Builder(this).setMessage("Votre question sera envoyée à IONOS puis à Google Gemini. Une analyse gratuite ou un crédit sera consommé. Continuer ?").setNegativeButton("Annuler",null).setPositiveButton("Continuer",(d,w)->betaRequest("analyse",q,deep.isChecked(),result)).show();});
-  new android.app.AlertDialog.Builder(this).setTitle("Éric IA — bêta privée IONOS").setView(scroll).setPositiveButton("Fermer",null).show();
+  new android.app.AlertDialog.Builder(this).setTitle("Éric IA — bêta privée IONOS (correctif jeton)").setView(scroll).setPositiveButton("Fermer",null).show();
  }
  private void betaRequest(String action,String question,boolean deep,android.widget.TextView result){
-  if(betaBusy)return;final String token=betaToken;if(token.length()<32){result.setText("Jeton bêta requis.");return;}betaBusy=true;result.setText("Connexion en cours…");
+  if(betaBusy)return;final String token=betaToken;if(!validBetaToken(token)){result.setText("Jeton Android invalide : 44 caractères Base64 attendus.");return;}betaBusy=true;result.setText("Connexion en cours…");
   new Thread(()->{String message;javax.net.ssl.HttpsURLConnection c=null;try{
    c=(javax.net.ssl.HttpsURLConnection)new java.net.URL("https://astres.jeboost.com/api/android-beta.php").openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(10000);c.setReadTimeout(45000);c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("X-Astres-Beta-Token",token);c.setRequestProperty("Content-Type","application/x-www-form-urlencoded; charset=UTF-8");
    String body="action="+action+"&mode="+(deep?"approfondi":"rapide")+"&question="+java.net.URLEncoder.encode(question,"UTF-8");try(java.io.OutputStream o=c.getOutputStream()){o.write(body.getBytes(java.nio.charset.StandardCharsets.UTF_8));}
