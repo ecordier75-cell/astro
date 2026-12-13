@@ -70,6 +70,29 @@ public class MainActivity extends Activity {
  @Override protected void onResume(){super.onResume();if(banner!=null)banner.resume();}
  @Override protected void onDestroy(){if(banner!=null)banner.destroy();super.onDestroy();}
 
+ private String betaToken="";
+ private boolean betaBusy=false;
+ private void betaDialog(){
+  android.widget.LinearLayout panel=new android.widget.LinearLayout(this);panel.setOrientation(1);panel.setPadding(24,12,24,12);
+  android.widget.EditText token=new android.widget.EditText(this);token.setHint("Jeton Android bêta (pas le jeton pilote)");token.setInputType(129);token.setText(betaToken);panel.addView(token);
+  android.widget.EditText question=new android.widget.EditText(this);question.setHint("Question astrologique, sans données personnelles");question.setMinLines(2);panel.addView(question);
+  android.widget.CheckBox deep=new android.widget.CheckBox(this);deep.setText("Analyse approfondie");panel.addView(deep);
+  android.widget.TextView result=new android.widget.TextView(this);result.setTextIsSelectable(true);panel.addView(result);
+  android.widget.Button status=new android.widget.Button(this);status.setText("Consulter mon quota");panel.addView(status);
+  android.widget.Button analyse=new android.widget.Button(this);analyse.setText("Analyser via IONOS");panel.addView(analyse);
+  android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(panel);
+  status.setOnClickListener(v->{betaToken=token.getText().toString().trim();betaRequest("status","",false,result);});
+  analyse.setOnClickListener(v->{betaToken=token.getText().toString().trim();String q=question.getText().toString().trim();if(q.isEmpty()){result.setText("Saisissez une question.");return;}new android.app.AlertDialog.Builder(this).setMessage("Votre question sera envoyée à IONOS puis à Google Gemini. Une analyse gratuite ou un crédit sera consommé. Continuer ?").setNegativeButton("Annuler",null).setPositiveButton("Continuer",(d,w)->betaRequest("analyse",q,deep.isChecked(),result)).show();});
+  new android.app.AlertDialog.Builder(this).setTitle("Éric IA — bêta privée IONOS").setView(scroll).setPositiveButton("Fermer",null).show();
+ }
+ private void betaRequest(String action,String question,boolean deep,android.widget.TextView result){
+  if(betaBusy)return;final String token=betaToken;if(token.length()<32){result.setText("Jeton bêta requis.");return;}betaBusy=true;result.setText("Connexion en cours…");
+  new Thread(()->{String message;javax.net.ssl.HttpsURLConnection c=null;try{
+   c=(javax.net.ssl.HttpsURLConnection)new java.net.URL("https://astres.jeboost.com/api/android-beta.php").openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(10000);c.setReadTimeout(45000);c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("X-Astres-Beta-Token",token);c.setRequestProperty("Content-Type","application/x-www-form-urlencoded; charset=UTF-8");
+   String body="action="+action+"&mode="+(deep?"approfondi":"rapide")+"&question="+java.net.URLEncoder.encode(question,"UTF-8");try(java.io.OutputStream o=c.getOutputStream()){o.write(body.getBytes(java.nio.charset.StandardCharsets.UTF_8));}
+   int code=c.getResponseCode();try(java.io.InputStream in=code==200?c.getInputStream():c.getErrorStream();java.io.ByteArrayOutputStream o=new java.io.ByteArrayOutputStream()){if(in==null)throw new java.io.IOException();byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1){o.write(b,0,n);if(o.size()>100000)throw new java.io.IOException();}org.json.JSONObject r=new org.json.JSONObject(o.toString("UTF-8"));message=code!=200?"HTTP "+code+" : "+r.optString("error","Erreur serveur"):action.equals("status")?"Analyse gratuite : "+(r.optBoolean("gratuit_disponible")?"disponible":"utilisée")+"\nCrédits vérifiés : "+r.optInt("credits_verifies_disponibles"):r.optString("analyse")+"\n\nDurée serveur : "+r.optDouble("duree_secondes")+" s";}
+  }catch(Exception e){message="Connexion impossible ou réponse invalide.";}finally{if(c!=null)c.disconnect();}final String m=message;runOnUiThread(()->{betaBusy=false;if(!isDestroyed())result.setText(m);});}).start();
+ }
  private byte[] studioPng;
  @Override protected void onActivityResult(int requestCode,int resultCode,android.content.Intent data){
   super.onActivityResult(requestCode,resultCode,data);
@@ -165,6 +188,7 @@ public class MainActivity extends Activity {
   return gen.generateKey();
  }
  public class Bridge {
+  @JavascriptInterface public void openBeta(){runOnUiThread(()->betaDialog());}
   @JavascriptInterface public boolean isAdTest(){return BuildConfig.DEBUG;}
   @JavascriptInterface public void openManual(){runOnUiThread(()->showManual());}
   @JavascriptInterface public void testReward(){runOnUiThread(()->showReward());}
