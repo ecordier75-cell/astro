@@ -1,3 +1,17 @@
-plugins {
-    id 'com.android.application' version '8.7.3' apply false
+plugins { id 'com.android.application' }
+android {
+ namespace 'fr.lesastres.eric'
+ compileSdk 35
+ defaultConfig { applicationId 'fr.lesastres.eric'; minSdk 26; targetSdk 35; versionCode 4; versionName '3.2-beta1' }
+ buildFeatures { buildConfig true }
+ buildTypes {
+  debug { manifestPlaceholders = [admobAppId: "ca-app-pub-3940256099942544~3347511713"] }
+  release { manifestPlaceholders = [admobAppId: "ca-app-pub-6133833109928352~1720873136"] }
+ }
+ compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+
+dependencies {
+ implementation 'com.google.android.gms:play-services-ads:24.9.0'
+ implementation 'com.google.android.ump:user-messaging-platform:3.2.0'
 }
