@@ -92,6 +92,8 @@ public class MainActivity extends Activity {
   });
   ad.show(this,item->{earned[0]=true;adMessage(test?"Annonce de test terminée : aucun crédit réel attribué.":"Annonce terminée. En attente de la confirmation Google ; actualisez le solde si nécessaire.");});
  }
+ private boolean simulationBusy=false;
+ private void simulationMessage(String msg){if(web!=null&&!isDestroyed())web.evaluateJavascript("(function(){var e=document.getElementById('rewardSimStatus');if(e)e.textContent="+org.json.JSONObject.quote(msg)+";})()",null);}
  private void quotaMessage(String msg){if(web!=null&&!isDestroyed())web.evaluateJavascript("(function(){var e=document.getElementById('ionosQuota');if(e)e.textContent="+org.json.JSONObject.quote(msg)+";})()",null);}
  private void refreshQuota(){
   if(isDestroyed()||quotaBusy||betaBusy)return;
@@ -151,7 +153,7 @@ public class MainActivity extends Activity {
   android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(panel);
   status.setOnClickListener(v->{betaToken=token.getText().toString().trim();saveBetaToken(betaToken);betaRequest("status","",false,result);});
   analyse.setOnClickListener(v->{betaToken=token.getText().toString().trim();saveBetaToken(betaToken);String q=question.getText().toString().trim();if(q.isEmpty()){result.setText("Saisissez une question.");return;}new android.app.AlertDialog.Builder(this).setMessage("Votre question sera envoyée à IONOS puis à Google Gemini. Une analyse gratuite ou un crédit sera consommé. Continuer ?").setNegativeButton("Annuler",null).setPositiveButton("Continuer",(d,w)->betaRequest("analyse",q,deep.isChecked(),result)).show();});
-  new android.app.AlertDialog.Builder(this).setTitle("Éric IA — bêta privée IONOS (bêta 4)").setView(scroll).setPositiveButton("Fermer",null).show();
+  new android.app.AlertDialog.Builder(this).setTitle("Éric IA — bêta privée IONOS (bêta 5)").setView(scroll).setPositiveButton("Fermer",null).show();
  }
  private org.json.JSONObject betaCall(String token,String action,String question,boolean deep) throws Exception {return betaHttp(token,action,question,deep,"android-beta.php");}
  private org.json.JSONObject betaHttp(String token,String action,String question,boolean deep,String endpoint) throws Exception {
@@ -267,6 +269,19 @@ public class MainActivity extends Activity {
   return gen.generateKey();
  }
  public class Bridge {
+  @JavascriptInterface public void simulateRewardFlow(){runOnUiThread(()->{
+   if(!BuildConfig.DEBUG || isDestroyed())return;
+   final String t=loadBetaToken();
+   if(!validBetaToken(t)){simulationMessage("Configurez IONOS avant le test.");return;}
+   if(simulationBusy)return;simulationBusy=true;simulationMessage("Simulation isolée en cours…");
+   new Thread(()->{String msg;try{
+    org.json.JSONObject r=betaHttp(t,"selftest","",false,"android-pub.php");
+    if(r.optInt("http_status")!=200 || !r.optBoolean("simulation_ok"))msg="Simulation non validée (HTTP "+r.optInt("http_status")+").";
+    else msg="Simulation réussie : +1 crédit fictif, doublon refusé, crédit consommé une seule fois. Solde réel inchangé. Aucun appel Gemini.";
+   }catch(Exception e){msg="Simulation indisponible : vérifiez la connexion et le fichier serveur bêta 5.";}
+   final String m=msg;runOnUiThread(()->{simulationBusy=false;if(!isDestroyed()){simulationMessage(m);refreshQuota();}});
+   }).start();
+  });}
   @JavascriptInterface public void refreshIonosQuota(){runOnUiThread(()->refreshQuota());}
   @JavascriptInterface public boolean hasBetaToken(){return validBetaToken(loadBetaToken());}
   @JavascriptInterface public void ionos(String prompt,boolean deep,String id){
