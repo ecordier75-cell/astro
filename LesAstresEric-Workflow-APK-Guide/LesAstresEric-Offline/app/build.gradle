@@ -1,8 +1,16 @@
 plugins { id 'com.android.application' }
+
+def astresVersionCode = Integer.parseInt(System.getenv('ASTRES_VERSION_CODE') ?: '100')
 android {
  namespace 'fr.lesastres.eric'
  compileSdk 35
- defaultConfig { applicationId 'fr.lesastres.eric'; minSdk 26; targetSdk 35; versionCode (System.getenv('ASTRES_VERSION_CODE') ?: '100').toInteger(); versionName '3.2-beta6C' }
+ defaultConfig {
+  applicationId 'fr.lesastres.eric'
+  minSdk 26
+  targetSdk 35
+  versionCode = astresVersionCode
+  versionName '3.2-beta6C'
+ }
  buildFeatures { buildConfig true }
  signingConfigs {
   if (System.getenv('ASTRES_KEYSTORE_PATH')) {
