@@ -2,10 +2,21 @@ plugins { id 'com.android.application' }
 android {
  namespace 'fr.lesastres.eric'
  compileSdk 35
- defaultConfig { applicationId 'fr.lesastres.eric'; minSdk 26; targetSdk 35; versionCode 3; versionName '3.1' }
+ defaultConfig { applicationId 'fr.lesastres.eric'; minSdk 26; targetSdk 35; versionCode (System.getenv('ASTRES_VERSION_CODE') ?: '100').toInteger(); versionName '3.2-beta6C' }
  buildFeatures { buildConfig true }
+ signingConfigs {
+  if (System.getenv('ASTRES_KEYSTORE_PATH')) {
+   permanentBeta {
+    storeFile file(System.getenv('ASTRES_KEYSTORE_PATH'))
+    storePassword System.getenv('ASTRES_KEYSTORE_PASSWORD')
+    keyAlias 'lesastres'
+    keyPassword System.getenv('ASTRES_KEYSTORE_PASSWORD')
+    storeType 'JKS'
+   }
+  }
+ }
  buildTypes {
-  debug { manifestPlaceholders = [admobAppId: "ca-app-pub-3940256099942544~3347511713"] }
+  debug { if (System.getenv('ASTRES_KEYSTORE_PATH')) signingConfig signingConfigs.permanentBeta; manifestPlaceholders = [admobAppId: "ca-app-pub-3940256099942544~3347511713"] }
   release { manifestPlaceholders = [admobAppId: "ca-app-pub-6133833109928352~1720873136"] }
  }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
