@@ -102,7 +102,7 @@ public class MainActivity extends Activity {
   new Thread(()->{String msg;try{org.json.JSONObject r=betaCall(t,"status","",false);if(r.optInt("http_status")!=200)msg="IONOS : quota indisponible (HTTP "+r.optInt("http_status")+")";else msg="Analyse gratuite : "+(r.optBoolean("gratuit_disponible")?"disponible":"utilisée")+" • Crédits vérifiés : "+r.optInt("credits_verifies_disponibles");}catch(Exception e){msg="IONOS : quota indisponible hors connexion";}final String value=msg;runOnUiThread(()->{quotaBusy=false;if(!isDestroyed()){if(t.equals(loadBetaToken()))quotaMessage(value);else refreshQuota();}});}).start();
  }
  @Override protected void onPause(){if(banner!=null)banner.pause();super.onPause();}
- @Override protected void onResume(){super.onResume();if(banner!=null)banner.resume();refreshQuota();individualRequest("",null);}
+ @Override protected void onResume(){super.onResume();if(banner!=null)banner.resume();individualRequest("",null);}
  @Override protected void onDestroy(){if(banner!=null)banner.destroy();super.onDestroy();}
 
   private boolean individualBusy=false;
@@ -123,11 +123,11 @@ public class MainActivity extends Activity {
   String encrypted=android.util.Base64.encodeToString(c.getIV(),android.util.Base64.NO_WRAP)+":"+android.util.Base64.encodeToString(c.doFinal(value.getBytes(java.nio.charset.StandardCharsets.UTF_8)),android.util.Base64.NO_WRAP);
   if(!prefs.edit().putString("encrypted",encrypted).commit())throw new java.io.IOException();return value;
  }
- private org.json.JSONObject individualCall(String secret,String invitation) throws Exception {
-  javax.net.ssl.HttpsURLConnection c=(javax.net.ssl.HttpsURLConnection)new java.net.URL("https://astres.jeboost.com/api/inscription-beta.php").openConnection();
+ private org.json.JSONObject individualHttp(String secret,String invitation,String action,String question,boolean deep) throws Exception {
+  javax.net.ssl.HttpsURLConnection c=(javax.net.ssl.HttpsURLConnection)new java.net.URL("https://astres.jeboost.com/api/"+(invitation.isEmpty()?"analyse-individuelle.php":"inscription-beta.php")).openConnection();
   try {
-   c.setInstanceFollowRedirects(false);c.setConnectTimeout(10000);c.setReadTimeout(20000);c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("X-Astres-Device-Token",secret);c.setRequestProperty("Content-Type","application/x-www-form-urlencoded; charset=UTF-8");
-   String body=invitation.isEmpty()?"action=status":"action=register&invitation="+java.net.URLEncoder.encode(invitation,"UTF-8");
+   c.setInstanceFollowRedirects(false);c.setConnectTimeout(10000);c.setReadTimeout(45000);c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("X-Astres-Device-Token",secret);c.setRequestProperty("Content-Type","application/x-www-form-urlencoded; charset=UTF-8");
+   String body=invitation.isEmpty()?"action="+action+"&mode="+(deep?"approfondi":"rapide")+"&question="+java.net.URLEncoder.encode(question,"UTF-8"):"action=register&invitation="+java.net.URLEncoder.encode(invitation,"UTF-8");
    try(java.io.OutputStream o=c.getOutputStream()){o.write(body.getBytes(java.nio.charset.StandardCharsets.UTF_8));}
    int code=c.getResponseCode();try(java.io.InputStream in=code==200?c.getInputStream():c.getErrorStream();java.io.ByteArrayOutputStream o=new java.io.ByteArrayOutputStream()){
     if(in==null)throw new java.io.IOException();byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1){o.write(b,0,n);if(o.size()>65536)throw new java.io.IOException();}
@@ -135,6 +135,7 @@ public class MainActivity extends Activity {
    }
   }finally{c.disconnect();}
  }
+ private org.json.JSONObject individualCall(String secret,String invitation) throws Exception {return individualHttp(secret,invitation,"status","",false);}
  private void individualMessage(String message){if(web!=null&&!isDestroyed())web.evaluateJavascript("(function(){var e=document.getElementById('individualStatus');if(e)e.textContent="+org.json.JSONObject.quote(message)+";})()",null);}
  private void individualRequest(String invite,android.widget.TextView result){
   if(individualBusy||isDestroyed())return;individualBusy=true;if(result!=null)result.setText("Connexion en cours…");
@@ -143,7 +144,7 @@ public class MainActivity extends Activity {
    if(secret.isEmpty())msg="Compte individuel non activé — invitation requise une seule fois.";
    else {
     org.json.JSONObject r=individualCall(secret,invite);org.json.JSONObject a=r.optJSONObject("compte");
-    if(r.optInt("http_status")==200 && a!=null && a.optInt("active")==1){msg="Compte individuel actif : "+a.optString("id")+"\nQuota individuel : "+(r.optBoolean("gratuit_disponible")?"disponible":"utilisé")+" • Solde : "+a.optInt("balance")+"\nAnalyses individuelles non encore activées.";}
+    if(r.optInt("http_status")==200 && a!=null && a.optInt("active")==1){msg="Compte individuel actif : "+a.optString("id")+"\nQuota individuel : "+(r.optBoolean("gratuit_disponible")?"disponible":"utilisé")+" • Solde : "+a.optInt("balance")+"\n"+(r.optBoolean("analyse_active")?"Analyses individuelles activées.":"Activation enregistrée. Retrouvez votre compte pour actualiser les analyses.");}
     else msg="Compte individuel : "+r.optString("error","Réponse serveur invalide")+" (HTTP "+r.optInt("http_status")+")";
    }
   }catch(Exception e){msg="Compte individuel : connexion ou stockage chiffré indisponible. Réessayez sans effacer les données.";}
@@ -152,17 +153,26 @@ public class MainActivity extends Activity {
  }
  private void individualDialog(){
   android.widget.LinearLayout panel=new android.widget.LinearLayout(this);panel.setOrientation(1);panel.setPadding(24,16,24,16);
-  android.widget.TextView info=new android.widget.TextView(this);info.setText("Activation unique sur invitation. Votre identifiant est généré et enregistré automatiquement. Le compte pilote existant reste distinct.");panel.addView(info);
+  android.widget.TextView info=new android.widget.TextView(this);info.setText("Activation unique sur invitation. Votre identifiant est généré et enregistré automatiquement. Les analyses IONOS utilisent ce compte individuel.");panel.addView(info);
   android.widget.EditText invitation=new android.widget.EditText(this);invitation.setSingleLine(true);invitation.setHint("Code d’invitation (44 caractères)");invitation.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);invitation.setTransformationMethod(android.text.method.PasswordTransformationMethod.getInstance());panel.addView(invitation);
   android.widget.Button register=new android.widget.Button(this);register.setText("Activer mon compte");panel.addView(register);
   android.widget.Button status=new android.widget.Button(this);status.setText("Retrouver mon compte");panel.addView(status);
   android.widget.TextView result=new android.widget.TextView(this);panel.addView(result);
   register.setOnClickListener(v->{String code=invitation.getText().toString().trim();if(!validBetaToken(code)){result.setText("Invitation invalide : 44 caractères requis.");return;}individualRequest(code,result);});
   status.setOnClickListener(v->individualRequest("",result));
+  android.widget.EditText question=new android.widget.EditText(this);question.setHint("Question astrologique, sans données personnelles");question.setMinLines(2);panel.addView(question);
+  android.widget.CheckBox deep=new android.widget.CheckBox(this);deep.setText("Analyse approfondie");panel.addView(deep);
+  android.widget.Button analyse=new android.widget.Button(this);analyse.setText("Analyser avec mon compte");panel.addView(analyse);
+  android.widget.TextView answer=new android.widget.TextView(this);answer.setTextIsSelectable(true);panel.addView(answer);
+  analyse.setOnClickListener(v->{String q=question.getText().toString().trim();if(q.isEmpty()){answer.setText("Saisissez une question.");return;}if(q.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>8000){answer.setText("Question trop longue (8000 octets maximum).");return;}new android.app.AlertDialog.Builder(this).setMessage("Votre question sera envoyée à IONOS puis à Gemini. Votre analyse gratuite quotidienne sera utilisée. Continuer ?").setNegativeButton("Annuler",null).setPositiveButton("Continuer",(d,w)->individualAnalyse(q,deep.isChecked(),answer,result)).show();});
   android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(panel);
-  new android.app.AlertDialog.Builder(this).setTitle("Compte individuel — bêta 6B").setView(scroll).setPositiveButton("Fermer",null).show();individualRequest("",result);
+  new android.app.AlertDialog.Builder(this).setTitle("Compte individuel — bêta 6C").setView(scroll).setPositiveButton("Fermer",null).show();individualRequest("",result);
  }
 
+ private void individualAnalyse(String question,boolean deep,android.widget.TextView answer,android.widget.TextView status){
+  if(betaBusy){answer.setText("Analyse déjà en cours.");return;}betaBusy=true;answer.setText("Analyse en cours…");
+  new Thread(()->{String msg;try{String t=deviceSecret(false);if(!validBetaToken(t))msg="Activez votre compte individuel.";else{org.json.JSONObject r=individualHttp(t,"","analyse",question,deep);msg=r.optInt("http_status")==200?r.optString("analyse")+"\n\nDurée serveur : "+r.optDouble("duree_secondes")+" s":"HTTP "+r.optInt("http_status")+" : "+r.optString("error","Erreur serveur");}}catch(Exception e){msg="Connexion impossible ou réponse invalide.";}final String m=msg;runOnUiThread(()->{betaBusy=false;if(!isDestroyed()){answer.setText(m);individualRequest("",status);answer.post(()->{android.view.ViewParent p=answer.getParent();if(p instanceof android.widget.LinearLayout&&p.getParent() instanceof android.widget.ScrollView)((android.widget.ScrollView)p.getParent()).smoothScrollTo(0,answer.getTop());});}});}).start();
+ }
  private String betaToken="";
  private boolean saveBetaToken(String value){
   if(!validBetaToken(value))return false;
@@ -343,19 +353,19 @@ public class MainActivity extends Activity {
    }).start();
   });}
   @JavascriptInterface public void refreshIonosQuota(){runOnUiThread(()->refreshQuota());}
-  @JavascriptInterface public boolean hasBetaToken(){return validBetaToken(loadBetaToken());}
+  @JavascriptInterface public boolean hasBetaToken(){try{return validBetaToken(deviceSecret(false));}catch(Exception e){return false;}}
   @JavascriptInterface public void ionos(String prompt,boolean deep,String id){
    if(!id.matches("[0-9]+"))return;
    runOnUiThread(()->{
     if(betaBusy){web.evaluateJavascript("window.receiveGemini("+id+","+org.json.JSONObject.quote("{\"error\":\"Analyse déjà en cours.\"}")+")",null);return;}
     betaBusy=true;
     new Thread(()->{String raw;try{
-     String t=loadBetaToken();if(!validBetaToken(t))throw new IllegalArgumentException("Configurez le jeton IONOS dans Éric IA.");
+     String t=deviceSecret(false);if(!validBetaToken(t))throw new IllegalArgumentException("Activez votre compte individuel avant de lancer une analyse.");
      if(prompt.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>8000)throw new IllegalArgumentException("Données trop longues pour IONOS (8000 octets). Réduisez la période ou utilisez votre clé personnelle.");
-     org.json.JSONObject r=betaCall(t,"analyse",prompt,deep);if(r.optInt("http_status")!=200)raw=new org.json.JSONObject().put("error",r.optString("error","Erreur IONOS")).toString();
+     org.json.JSONObject r=individualHttp(t,"","analyse",prompt,deep);if(r.optInt("http_status")!=200)raw=new org.json.JSONObject().put("error",r.optString("error","Erreur IONOS")).toString();
      else raw=new org.json.JSONObject().put("candidates",new org.json.JSONArray().put(new org.json.JSONObject().put("content",new org.json.JSONObject().put("parts",new org.json.JSONArray().put(new org.json.JSONObject().put("text",r.optString("analyse"))))))).toString();
     }catch(Exception e){try{raw=new org.json.JSONObject().put("error",e instanceof IllegalArgumentException?e.getMessage():"Connexion IONOS impossible.").toString();}catch(Exception ignored){raw="{}";}}
-    final String response=raw;runOnUiThread(()->{betaBusy=false;if(!isDestroyed()){web.evaluateJavascript("window.receiveGemini("+id+","+org.json.JSONObject.quote(response)+")",null);refreshQuota();}});}).start();
+    final String response=raw;runOnUiThread(()->{betaBusy=false;if(!isDestroyed()){web.evaluateJavascript("window.receiveGemini("+id+","+org.json.JSONObject.quote(response)+")",null);individualRequest("",null);}});}).start();
    });
   }
   @JavascriptInterface public void openBeta(){runOnUiThread(()->betaDialog());}
