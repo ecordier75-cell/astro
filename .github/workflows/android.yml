@@ -30,9 +30,28 @@ jobs:
       - name: Préparer les communes françaises
         run: python3 scripts/prepare_communes.py
         
+      - name: Restaurer la cle permanente et le numero de version
+        env:
+          KEYSTORE_B64: ${{ secrets.ASTRES_KEYSTORE_B64 }}
+          ASTRES_KEYSTORE_PASSWORD: ${{ secrets.ASTRES_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$KEYSTORE_B64" && test -n "$ASTRES_KEYSTORE_PASSWORD" || { echo "Secrets de signature manquants"; exit 1; }
+          umask 077
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/lesastres-eric.jks"
+          keytool -list -keystore "$RUNNER_TEMP/lesastres-eric.jks" -storetype JKS -storepass:env ASTRES_KEYSTORE_PASSWORD -alias lesastres >/dev/null
+          echo "ASTRES_KEYSTORE_PATH=$RUNNER_TEMP/lesastres-eric.jks" >> "$GITHUB_ENV"
+          echo "ASTRES_VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+
       - name: Compiler l'APK
         working-directory: "LesAstresEric-Workflow-APK-Guide/LesAstresEric-Offline"
+        env:
+          ASTRES_KEYSTORE_PASSWORD: ${{ secrets.ASTRES_KEYSTORE_PASSWORD }}
         run: gradle assembleDebug --no-daemon
+
+      - name: Supprimer la cle temporaire
+        if: always()
+        run: rm -f "$RUNNER_TEMP/lesastres-eric.jks"
 
       - name: Recuperer l'APK
         uses: actions/upload-artifact@v4
