@@ -102,8 +102,66 @@ public class MainActivity extends Activity {
   new Thread(()->{String msg;try{org.json.JSONObject r=betaCall(t,"status","",false);if(r.optInt("http_status")!=200)msg="IONOS : quota indisponible (HTTP "+r.optInt("http_status")+")";else msg="Analyse gratuite : "+(r.optBoolean("gratuit_disponible")?"disponible":"utilisée")+" • Crédits vérifiés : "+r.optInt("credits_verifies_disponibles");}catch(Exception e){msg="IONOS : quota indisponible hors connexion";}final String value=msg;runOnUiThread(()->{quotaBusy=false;if(!isDestroyed()){if(t.equals(loadBetaToken()))quotaMessage(value);else refreshQuota();}});}).start();
  }
  @Override protected void onPause(){if(banner!=null)banner.pause();super.onPause();}
- @Override protected void onResume(){super.onResume();if(banner!=null)banner.resume();refreshQuota();}
+ @Override protected void onResume(){super.onResume();if(banner!=null)banner.resume();refreshQuota();individualRequest("",null);}
  @Override protected void onDestroy(){if(banner!=null)banner.destroy();super.onDestroy();}
+
+  private boolean individualBusy=false;
+ private String deviceSecret(boolean create) throws Exception {
+  android.content.SharedPreferences prefs=getSharedPreferences("beta6_device_private",MODE_PRIVATE);
+  String stored=prefs.getString("encrypted","");
+  if(!stored.isEmpty()){
+   String[] p=stored.split(":",2);
+   javax.crypto.Cipher c=javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+   c.init(javax.crypto.Cipher.DECRYPT_MODE,storageKey(false),new javax.crypto.spec.GCMParameterSpec(128,android.util.Base64.decode(p[0],android.util.Base64.NO_WRAP)));
+   String value=new String(c.doFinal(android.util.Base64.decode(p[1],android.util.Base64.NO_WRAP)),java.nio.charset.StandardCharsets.UTF_8);
+   if(!validBetaToken(value))throw new java.io.IOException();return value;
+  }
+  if(!create)return "";
+  byte[] bytes=new byte[32];new java.security.SecureRandom().nextBytes(bytes);
+  String value=android.util.Base64.encodeToString(bytes,android.util.Base64.NO_WRAP);
+  javax.crypto.Cipher c=javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");c.init(javax.crypto.Cipher.ENCRYPT_MODE,storageKey(true));
+  String encrypted=android.util.Base64.encodeToString(c.getIV(),android.util.Base64.NO_WRAP)+":"+android.util.Base64.encodeToString(c.doFinal(value.getBytes(java.nio.charset.StandardCharsets.UTF_8)),android.util.Base64.NO_WRAP);
+  if(!prefs.edit().putString("encrypted",encrypted).commit())throw new java.io.IOException();return value;
+ }
+ private org.json.JSONObject individualCall(String secret,String invitation) throws Exception {
+  javax.net.ssl.HttpsURLConnection c=(javax.net.ssl.HttpsURLConnection)new java.net.URL("https://astres.jeboost.com/api/inscription-beta.php").openConnection();
+  try {
+   c.setInstanceFollowRedirects(false);c.setConnectTimeout(10000);c.setReadTimeout(20000);c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("X-Astres-Device-Token",secret);c.setRequestProperty("Content-Type","application/x-www-form-urlencoded; charset=UTF-8");
+   String body=invitation.isEmpty()?"action=status":"action=register&invitation="+java.net.URLEncoder.encode(invitation,"UTF-8");
+   try(java.io.OutputStream o=c.getOutputStream()){o.write(body.getBytes(java.nio.charset.StandardCharsets.UTF_8));}
+   int code=c.getResponseCode();try(java.io.InputStream in=code==200?c.getInputStream():c.getErrorStream();java.io.ByteArrayOutputStream o=new java.io.ByteArrayOutputStream()){
+    if(in==null)throw new java.io.IOException();byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1){o.write(b,0,n);if(o.size()>65536)throw new java.io.IOException();}
+    org.json.JSONObject r=new org.json.JSONObject(o.toString("UTF-8"));r.put("http_status",code);return r;
+   }
+  }finally{c.disconnect();}
+ }
+ private void individualMessage(String message){if(web!=null&&!isDestroyed())web.evaluateJavascript("(function(){var e=document.getElementById('individualStatus');if(e)e.textContent="+org.json.JSONObject.quote(message)+";})()",null);}
+ private void individualRequest(String invite,android.widget.TextView result){
+  if(individualBusy||isDestroyed())return;individualBusy=true;if(result!=null)result.setText("Connexion en cours…");
+  new Thread(()->{String msg;try{
+   String secret=deviceSecret(!invite.isEmpty());
+   if(secret.isEmpty())msg="Compte individuel non activé — invitation requise une seule fois.";
+   else {
+    org.json.JSONObject r=individualCall(secret,invite);org.json.JSONObject a=r.optJSONObject("compte");
+    if(r.optInt("http_status")==200 && a!=null && a.optInt("active")==1){msg="Compte individuel actif : "+a.optString("id")+"\nQuota individuel : "+(r.optBoolean("gratuit_disponible")?"disponible":"utilisé")+" • Solde : "+a.optInt("balance")+"\nAnalyses individuelles non encore activées.";}
+    else msg="Compte individuel : "+r.optString("error","Réponse serveur invalide")+" (HTTP "+r.optInt("http_status")+")";
+   }
+  }catch(Exception e){msg="Compte individuel : connexion ou stockage chiffré indisponible. Réessayez sans effacer les données.";}
+  final String m=msg;runOnUiThread(()->{individualBusy=false;if(!isDestroyed()){individualMessage(m);if(result!=null)result.setText(m);}});
+  }).start();
+ }
+ private void individualDialog(){
+  android.widget.LinearLayout panel=new android.widget.LinearLayout(this);panel.setOrientation(1);panel.setPadding(24,16,24,16);
+  android.widget.TextView info=new android.widget.TextView(this);info.setText("Activation unique sur invitation. Votre identifiant est généré et enregistré automatiquement. Le compte pilote existant reste distinct.");panel.addView(info);
+  android.widget.EditText invitation=new android.widget.EditText(this);invitation.setSingleLine(true);invitation.setHint("Code d’invitation (44 caractères)");invitation.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);invitation.setTransformationMethod(android.text.method.PasswordTransformationMethod.getInstance());panel.addView(invitation);
+  android.widget.Button register=new android.widget.Button(this);register.setText("Activer mon compte");panel.addView(register);
+  android.widget.Button status=new android.widget.Button(this);status.setText("Retrouver mon compte");panel.addView(status);
+  android.widget.TextView result=new android.widget.TextView(this);panel.addView(result);
+  register.setOnClickListener(v->{String code=invitation.getText().toString().trim();if(!validBetaToken(code)){result.setText("Invitation invalide : 44 caractères requis.");return;}individualRequest(code,result);});
+  status.setOnClickListener(v->individualRequest("",result));
+  android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(panel);
+  new android.app.AlertDialog.Builder(this).setTitle("Compte individuel — bêta 6B").setView(scroll).setPositiveButton("Fermer",null).show();individualRequest("",result);
+ }
 
  private String betaToken="";
  private boolean saveBetaToken(String value){
@@ -269,6 +327,8 @@ public class MainActivity extends Activity {
   return gen.generateKey();
  }
  public class Bridge {
+  @JavascriptInterface public void openIndividual(){runOnUiThread(()->individualDialog());}
+  @JavascriptInterface public void refreshIndividual(){runOnUiThread(()->individualRequest("",null));}
   @JavascriptInterface public void simulateRewardFlow(){runOnUiThread(()->{
    if(!BuildConfig.DEBUG || isDestroyed())return;
    final String t=loadBetaToken();
