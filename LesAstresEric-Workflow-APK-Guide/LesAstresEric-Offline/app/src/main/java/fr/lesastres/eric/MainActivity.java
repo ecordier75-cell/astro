@@ -58,24 +58,28 @@ public class MainActivity extends Activity {
  private void showReward(){
   if(!BuildConfig.DEBUG){adMessage("Récompenses réelles non activées dans cette bêta.");return;}
   if(consent==null || !consent.canRequestAds()){adMessage("Publicité indisponible : consentement ou connexion.");return;}
-  if(rewardShowing || rewardPreparing)return;
+  if(rewardShowing || rewardPreparing || simIndividualBusy)return;
+  if(reward==null){loadReward();adMessage("Annonce de test en chargement : réessayez.");return;}
   rewardPreparing=true;adMessage("Vérification du compte publicitaire individuel…");
   new Thread(()->{try{
    String t=deviceSecret(false);if(!validBetaToken(t))throw new IllegalArgumentException("Activez votre compte individuel.");
    org.json.JSONObject r=individualHttp(t,"","status","",false,"pub-individuelle.php");
    if(r.optInt("http_status")!=200)throw new IllegalArgumentException("Serveur publicitaire : HTTP "+r.optInt("http_status")+" — "+r.optString("error","Erreur serveur"));
    if(!r.optString("compte").matches("b6_[a-f0-9]{32}"))throw new IllegalArgumentException("Compte publicitaire non reconnu.");
+   org.json.JSONObject prep=individualHttp(t,"","sim_prepare","",false,"pub-individuelle.php");
+   final String simNonce=prep.optString("simulation_nonce");
+   if(prep.optInt("http_status")!=200||!simNonce.matches("[a-f0-9]{64}"))throw new IllegalArgumentException("Simulation indisponible : "+prep.optString("error","Erreur serveur"));
    final String state=individualPubLabel(r);
    runOnUiThread(()->{rewardPreparing=false;if(isDestroyed()||isFinishing())return;individualPubMessage(state);
     if(consent==null||!consent.canRequestAds())return;
     if(reward==null){loadReward();adMessage("Compte reconnu. Annonce de test en chargement : réessayez.");return;}
-    presentReward(null,null,true);
+    presentReward(null,simNonce,true);
    });
   }catch(Exception e){final String message=e instanceof IllegalArgumentException?e.getMessage():"Connexion publicitaire individuelle indisponible.";runOnUiThread(()->{rewardPreparing=false;if(!isDestroyed())adMessage(message);});}}).start();
  }
  private boolean individualPubBusy=false;
  private String individualPubLabel(org.json.JSONObject r){
-  return "Serveur publicitaire individuel : compte reconnu\nRécompenses vérifiées non consommées : "+r.optInt("credits_verifies_disponibles")+"\nCrédits utilisables : non activés (bêta)";
+  return "Serveur publicitaire individuel : compte reconnu\nRécompenses vérifiées non consommées : "+r.optInt("credits_verifies_disponibles")+"\nCrédits fictifs : "+r.optInt("credits_fictifs")+"\nCrédits réels utilisables : non activés (bêta)";
  }
  private void individualPubMessage(String msg){if(web!=null&&!isDestroyed())web.evaluateJavascript("(function(){var e=document.getElementById('individualPubStatus');if(e)e.textContent="+org.json.JSONObject.quote(msg)+";})()",null);}
  private void refreshIndividualPub(){
@@ -93,7 +97,21 @@ public class MainActivity extends Activity {
    @Override public void onAdDismissedFullScreenContent(){rewardShowing=false;loadReward();individualRequest("",null);refreshIndividualPub();}
    @Override public void onAdFailedToShowFullScreenContent(AdError e){rewardShowing=false;adMessage("Annonce indisponible.");loadReward();}
   });
-  ad.show(this,item->{earned[0]=true;adMessage(test?"Annonce de test terminée : aucun crédit réel attribué.":"Annonce terminée. En attente de la confirmation Google ; actualisez le solde si nécessaire.");});
+  ad.show(this,item->{earned[0]=true;if(test && nonce!=null){simulationAction("sim_award",nonce);return;}adMessage(test?"Annonce de test terminée : aucun crédit réel attribué.":"Annonce terminée. En attente de la confirmation Google ; actualisez le solde si nécessaire.");});
+ }
+ private boolean simIndividualBusy=false;
+ private void simulationAction(String action,String nonce){
+  if(!BuildConfig.DEBUG||isDestroyed()||simIndividualBusy)return;
+  simIndividualBusy=true;
+  new Thread(()->{String msg;try{
+   String t=deviceSecret(false);org.json.JSONObject r=individualHttp(t,"",action,nonce,false,"pub-individuelle.php");
+   if(r.optInt("http_status")!=200)msg="Simulation refusée : "+r.optString("error");
+   else if(action.equals("sim_award")){
+    org.json.JSONObject duplicate=individualHttp(t,"",action,nonce,false,"pub-individuelle.php");
+    msg=(r.optBoolean("attribue")?"1 crédit fictif attribué.":"Aucun crédit fictif ajouté.")+" "+(duplicate.optInt("http_status")==200&&!duplicate.optBoolean("attribue")?"Double attribution refusée.":"Contrôle doublon à vérifier.");
+   }else msg=r.optBoolean("consomme")?"Analyse fictive réussie : 1 crédit fictif consommé, sans Gemini.":"Analyse fictive refusée : aucun crédit fictif.";
+  }catch(Exception e){msg="Simulation indisponible : actualisez le solde.";}
+  final String m=msg;runOnUiThread(()->{simIndividualBusy=false;if(!isDestroyed()){adMessage(m);refreshIndividualPub();}});}).start();
  }
  private boolean simulationBusy=false;
  private void simulationMessage(String msg){if(web!=null&&!isDestroyed())web.evaluateJavascript("(function(){var e=document.getElementById('rewardSimStatus');if(e)e.textContent="+org.json.JSONObject.quote(msg)+";})()",null);}
@@ -376,6 +394,7 @@ public class MainActivity extends Activity {
   @JavascriptInterface public void openBeta(){runOnUiThread(()->betaDialog());}
   @JavascriptInterface public boolean isAdTest(){return BuildConfig.DEBUG;}
   @JavascriptInterface public void openManual(){runOnUiThread(()->showManual());}
+  @JavascriptInterface public void simulateIndividualSpend(){runOnUiThread(()->simulationAction("sim_spend",""));}
   @JavascriptInterface public void testReward(){runOnUiThread(()->showReward());}
   @JavascriptInterface public void privacyAds(){runOnUiThread(()->{
    if(consent==null)return;
