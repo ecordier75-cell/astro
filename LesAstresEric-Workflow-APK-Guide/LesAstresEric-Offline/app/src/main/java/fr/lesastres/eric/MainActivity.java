@@ -47,7 +47,7 @@ public class MainActivity extends Activity {
   }));
  }
  private void loadReward(){
-  if(!adsStarted || !consent.canRequestAds() || rewardLoading || reward!=null || isDestroyed() || (!BuildConfig.DEBUG && !liveRewardAllowed))return;
+  if(!adsStarted || !consent.canRequestAds() || rewardLoading || reward!=null || isDestroyed() || !BuildConfig.DEBUG)return;
   rewardLoading=true;
   RewardedAd.load(this,REWARD,new AdRequest.Builder().build(),new RewardedAdLoadCallback(){
    @Override public void onAdLoaded(RewardedAd ad){rewardLoading=false;reward=ad;}
@@ -56,38 +56,41 @@ public class MainActivity extends Activity {
  }
  private void adMessage(String msg){if(!isDestroyed())web.evaluateJavascript("(function(){var e=document.getElementById('adRewardStatus');if(e)e.textContent="+org.json.JSONObject.quote(msg)+";})()",null);}
  private void showReward(){
+  if(!BuildConfig.DEBUG){adMessage("Récompenses réelles non activées dans cette bêta.");return;}
   if(consent==null || !consent.canRequestAds()){adMessage("Publicité indisponible : consentement ou connexion.");return;}
   if(rewardShowing || rewardPreparing)return;
-  if(BuildConfig.DEBUG){
-   if(reward==null){loadReward();adMessage("Annonce de test non disponible. Réessayez plus tard.");return;}
-   presentReward(null,null,true);return;
-  }
-  final String t=loadBetaToken();if(!validBetaToken(t)){adMessage("Configurez IONOS avant de demander une publicité.");return;}
-  rewardPreparing=true;adMessage("Vérification de la disponibilité…");
+  rewardPreparing=true;adMessage("Vérification du compte publicitaire individuel…");
   new Thread(()->{try{
-   org.json.JSONObject r=betaHttp(t,"status","",false,"android-pub.php");
-   if(r.optInt("http_status")!=200 || !r.optBoolean("real_rewards_enabled")){
-    runOnUiThread(()->{rewardPreparing=false;liveRewardAllowed=false;reward=null;adMessage("Récompenses réelles désactivées pendant la bêta.");});return;
-   }
-   runOnUiThread(()->{
-    if(isDestroyed()){rewardPreparing=false;return;}
-    liveRewardAllowed=true;
-    if(reward==null){rewardPreparing=false;loadReward();adMessage("Chargement de l'annonce. Réessayez dans quelques instants.");return;}
-    new Thread(()->{try{
-     org.json.JSONObject p=betaHttp(t,"prepare","",false,"android-pub.php");
-     String uid=p.optString("user_id"),nonce=p.optString("custom_data");
-     if(p.optInt("http_status")!=200 || !uid.equals("eric_beta") || !nonce.matches("[a-f0-9]{64}"))throw new java.io.IOException();
-     runOnUiThread(()->{rewardPreparing=false;if(!isDestroyed()&&t.equals(loadBetaToken())&&consent.canRequestAds())presentReward(uid,nonce,false);});
-    }catch(Exception e){runOnUiThread(()->{rewardPreparing=false;adMessage("Autorisation publicitaire indisponible.");});}}).start();
+   String t=deviceSecret(false);if(!validBetaToken(t))throw new IllegalArgumentException("Activez votre compte individuel.");
+   org.json.JSONObject r=individualHttp(t,"","status","",false,"pub-individuelle.php");
+   if(r.optInt("http_status")!=200)throw new IllegalArgumentException("Serveur publicitaire : HTTP "+r.optInt("http_status")+" — "+r.optString("error","Erreur serveur"));
+   if(!r.optString("compte").matches("b6_[a-f0-9]{32}"))throw new IllegalArgumentException("Compte publicitaire non reconnu.");
+   final String state=individualPubLabel(r);
+   runOnUiThread(()->{rewardPreparing=false;if(isDestroyed()||isFinishing())return;individualPubMessage(state);
+    if(consent==null||!consent.canRequestAds())return;
+    if(reward==null){loadReward();adMessage("Compte reconnu. Annonce de test en chargement : réessayez.");return;}
+    presentReward(null,null,true);
    });
-  }catch(Exception e){runOnUiThread(()->{rewardPreparing=false;adMessage("Serveur publicitaire indisponible.");});}}).start();
+  }catch(Exception e){final String message=e instanceof IllegalArgumentException?e.getMessage():"Connexion publicitaire individuelle indisponible.";runOnUiThread(()->{rewardPreparing=false;if(!isDestroyed())adMessage(message);});}}).start();
+ }
+ private boolean individualPubBusy=false;
+ private String individualPubLabel(org.json.JSONObject r){
+  return "Serveur publicitaire individuel : compte reconnu\nRécompenses vérifiées non consommées : "+r.optInt("credits_verifies_disponibles")+"\nCrédits utilisables : non activés (bêta)";
+ }
+ private void individualPubMessage(String msg){if(web!=null&&!isDestroyed())web.evaluateJavascript("(function(){var e=document.getElementById('individualPubStatus');if(e)e.textContent="+org.json.JSONObject.quote(msg)+";})()",null);}
+ private void refreshIndividualPub(){
+  if(individualPubBusy||isDestroyed())return;individualPubBusy=true;individualPubMessage("Serveur publicitaire : vérification…");
+  new Thread(()->{String msg;try{String t=deviceSecret(false);if(!validBetaToken(t))msg="Activez votre compte individuel pour les publicités.";else{
+   org.json.JSONObject r=individualHttp(t,"","status","",false,"pub-individuelle.php");
+   msg=r.optInt("http_status")==200 && r.optString("compte").matches("b6_[a-f0-9]{32}")?individualPubLabel(r):"Serveur publicitaire : HTTP "+r.optInt("http_status")+" — "+r.optString("error","Compte non reconnu");
+  }}catch(Exception e){msg="Serveur publicitaire individuel indisponible.";}final String m=msg;runOnUiThread(()->{individualPubBusy=false;if(!isDestroyed())individualPubMessage(m);});}).start();
  }
  private void presentReward(String uid,String nonce,boolean test){
-  if(isDestroyed()||reward==null||rewardShowing||consent==null||!consent.canRequestAds())return;
+  if(!BuildConfig.DEBUG||!test||isDestroyed()||reward==null||rewardShowing||consent==null||!consent.canRequestAds())return;
   RewardedAd ad=reward;reward=null;rewardShowing=true;final boolean[] earned={false};
   if(!test)ad.setServerSideVerificationOptions(new ServerSideVerificationOptions.Builder().setUserId(uid).setCustomData(nonce).build());
   ad.setFullScreenContentCallback(new FullScreenContentCallback(){
-   @Override public void onAdDismissedFullScreenContent(){rewardShowing=false;loadReward();refreshQuota();if(!test&&earned[0]){android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());for(int delay:new int[]{3000,8000,20000})handler.postDelayed(()->{if(!isDestroyed())refreshQuota();},delay);}}
+   @Override public void onAdDismissedFullScreenContent(){rewardShowing=false;loadReward();individualRequest("",null);refreshIndividualPub();}
    @Override public void onAdFailedToShowFullScreenContent(AdError e){rewardShowing=false;adMessage("Annonce indisponible.");loadReward();}
   });
   ad.show(this,item->{earned[0]=true;adMessage(test?"Annonce de test terminée : aucun crédit réel attribué.":"Annonce terminée. En attente de la confirmation Google ; actualisez le solde si nécessaire.");});
@@ -123,8 +126,10 @@ public class MainActivity extends Activity {
   String encrypted=android.util.Base64.encodeToString(c.getIV(),android.util.Base64.NO_WRAP)+":"+android.util.Base64.encodeToString(c.doFinal(value.getBytes(java.nio.charset.StandardCharsets.UTF_8)),android.util.Base64.NO_WRAP);
   if(!prefs.edit().putString("encrypted",encrypted).commit())throw new java.io.IOException();return value;
  }
- private org.json.JSONObject individualHttp(String secret,String invitation,String action,String question,boolean deep) throws Exception {
-  javax.net.ssl.HttpsURLConnection c=(javax.net.ssl.HttpsURLConnection)new java.net.URL("https://astres.jeboost.com/api/"+(invitation.isEmpty()?"analyse-individuelle.php":"inscription-beta.php")).openConnection();
+ private org.json.JSONObject individualHttp(String secret,String invitation,String action,String question,boolean deep) throws Exception {return individualHttp(secret,invitation,action,question,deep,invitation.isEmpty()?"analyse-individuelle.php":"inscription-beta.php");}
+ private org.json.JSONObject individualHttp(String secret,String invitation,String action,String question,boolean deep,String endpoint) throws Exception {
+  if(!endpoint.equals("analyse-individuelle.php")&&!endpoint.equals("inscription-beta.php")&&!endpoint.equals("pub-individuelle.php"))throw new IllegalArgumentException();
+  javax.net.ssl.HttpsURLConnection c=(javax.net.ssl.HttpsURLConnection)new java.net.URL("https://astres.jeboost.com/api/"+endpoint).openConnection();
   try {
    c.setInstanceFollowRedirects(false);c.setConnectTimeout(10000);c.setReadTimeout(45000);c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("X-Astres-Device-Token",secret);c.setRequestProperty("Content-Type","application/x-www-form-urlencoded; charset=UTF-8");
    String body=invitation.isEmpty()?"action="+action+"&mode="+(deep?"approfondi":"rapide")+"&question="+java.net.URLEncoder.encode(question,"UTF-8"):"action=register&invitation="+java.net.URLEncoder.encode(invitation,"UTF-8");
@@ -148,7 +153,7 @@ public class MainActivity extends Activity {
     else msg="Compte individuel : "+r.optString("error","Réponse serveur invalide")+" (HTTP "+r.optInt("http_status")+")";
    }
   }catch(Exception e){msg="Compte individuel : connexion ou stockage chiffré indisponible. Réessayez sans effacer les données.";}
-  final String m=msg;runOnUiThread(()->{individualBusy=false;if(!isDestroyed()){individualMessage(m);if(result!=null)result.setText(m);}});
+  final String m=msg;runOnUiThread(()->{individualBusy=false;if(!isDestroyed()){individualMessage(m);if(result!=null)result.setText(m);refreshIndividualPub();}});
   }).start();
  }
  private void individualDialog(){
@@ -166,7 +171,7 @@ public class MainActivity extends Activity {
   android.widget.TextView answer=new android.widget.TextView(this);answer.setTextIsSelectable(true);panel.addView(answer);
   analyse.setOnClickListener(v->{String q=question.getText().toString().trim();if(q.isEmpty()){answer.setText("Saisissez une question.");return;}if(q.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>8000){answer.setText("Question trop longue (8000 octets maximum).");return;}new android.app.AlertDialog.Builder(this).setMessage("Votre question sera envoyée à IONOS puis à Gemini. Votre analyse gratuite quotidienne sera utilisée. Continuer ?").setNegativeButton("Annuler",null).setPositiveButton("Continuer",(d,w)->individualAnalyse(q,deep.isChecked(),answer,result)).show();});
   android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(panel);
-  new android.app.AlertDialog.Builder(this).setTitle("Compte individuel — bêta 6C").setView(scroll).setPositiveButton("Fermer",null).show();individualRequest("",result);
+  new android.app.AlertDialog.Builder(this).setTitle("Compte individuel — bêta 6D2").setView(scroll).setPositiveButton("Fermer",null).show();individualRequest("",result);
  }
 
  private void individualAnalyse(String question,boolean deep,android.widget.TextView answer,android.widget.TextView status){
@@ -338,7 +343,7 @@ public class MainActivity extends Activity {
  }
  public class Bridge {
   @JavascriptInterface public void openIndividual(){runOnUiThread(()->individualDialog());}
-  @JavascriptInterface public void refreshIndividual(){runOnUiThread(()->individualRequest("",null));}
+  @JavascriptInterface public void refreshIndividual(){runOnUiThread(()->{individualRequest("",null);refreshIndividualPub();});}
   @JavascriptInterface public void simulateRewardFlow(){runOnUiThread(()->{
    if(!BuildConfig.DEBUG || isDestroyed())return;
    final String t=loadBetaToken();
