@@ -82,7 +82,7 @@ public class MainActivity extends Activity {
  }
  private boolean individualPubBusy=false;
  private String individualPubLabel(org.json.JSONObject r){
-  return "Serveur publicitaire individuel : compte reconnu\nRécompenses vérifiées non consommées : "+r.optInt("credits_verifies_disponibles")+"\nCrédits fictifs : "+r.optInt("credits_fictifs")+"\nCrédits réels utilisables : "+(r.optBoolean("credits_depensables_actifs")?"activés côté serveur":"non activés (bêta)");
+  return "Serveur publicitaire individuel : compte reconnu\nRécompenses vérifiées non consommées : "+r.optInt("credits_verifies_disponibles")+"\nCrédits fictifs : "+r.optInt("credits_fictifs")+"\nRéception AdMob : "+(r.optBoolean("real_rewards_enabled")?"autorisée côté serveur":"désactivée")+"\nCrédits réels utilisables : "+(r.optBoolean("credits_depensables_actifs")?"activés côté serveur":"non activés (bêta)");
  }
  private void individualPubMessage(String msg){if(web!=null&&!isDestroyed())web.evaluateJavascript("(function(){var e=document.getElementById('individualPubStatus');if(e)e.textContent="+org.json.JSONObject.quote(msg)+";})()",null);}
  private void refreshIndividualPub(){
@@ -92,6 +92,18 @@ public class MainActivity extends Activity {
    allowed=r.optInt("http_status")==200 && r.optString("compte").matches("b6_[a-f0-9]{32}") && r.optBoolean("credits_depensables_actifs");
    msg=r.optInt("http_status")==200 && r.optString("compte").matches("b6_[a-f0-9]{32}")?individualPubLabel(r):"Serveur publicitaire : HTTP "+r.optInt("http_status")+" — "+r.optString("error","Compte non reconnu");
   }}catch(Exception e){msg="Serveur publicitaire individuel indisponible.";}final String m=msg;final boolean permit=allowed;runOnUiThread(()->{individualPubBusy=false;if(!isDestroyed()){liveRewardAllowed=permit;individualPubMessage(m);if(!BuildConfig.DEBUG){web.evaluateJavascript("document.getElementById('rewardButton').hidden="+(!permit),null);if(permit)loadReward();}}});}).start();
+ }
+ private void checkRewardPreparation(){
+  if(!BuildConfig.DEBUG||isDestroyed()||rewardPreparing||rewardShowing||simIndividualBusy)return;
+  rewardPreparing=true;adMessage("Test de préparation serveur, sans publicité…");
+  new Thread(()->{String msg;try{
+   String t=deviceSecret(false);if(!validBetaToken(t))throw new IllegalArgumentException("Compte individuel requis.");
+   org.json.JSONObject r=individualHttp(t,"","status","",false,"pub-individuelle.php");
+   if(r.optInt("http_status")!=200||!r.optBoolean("real_rewards_enabled")||r.optBoolean("credits_depensables_actifs"))throw new IllegalArgumentException("Test réservé au mode réception seule.");
+   org.json.JSONObject p=individualHttp(t,"","prepare","",false,"pub-individuelle.php");
+   boolean ok=p.optInt("http_status")==200 && r.optString("compte").matches("b6_[a-f0-9]{32}") && r.optString("compte").equals(p.optString("user_id")) && p.optString("custom_data").matches("[a-f0-9]{64}");
+   msg=ok?"Autorisation individuelle créée. Aucun crédit attribué, aucune publicité affichée. Autorisation temporaire (30 min).":"Préparation refusée : HTTP "+p.optInt("http_status")+" — "+p.optString("error","Réponse invalide");
+  }catch(Exception e){msg=e instanceof IllegalArgumentException?e.getMessage():"Test serveur indisponible.";}final String m=msg;runOnUiThread(()->{rewardPreparing=false;if(!isDestroyed()){adMessage(m);refreshIndividualPub();}});}).start();
  }
  private void presentReward(String uid,String nonce,boolean test){
   if(test!=BuildConfig.DEBUG||(!test&&!liveRewardAllowed)||isDestroyed()||reward==null||rewardShowing||consent==null||!consent.canRequestAds())return;
@@ -193,7 +205,7 @@ public class MainActivity extends Activity {
   android.widget.TextView answer=new android.widget.TextView(this);answer.setTextIsSelectable(true);panel.addView(answer);
   analyse.setOnClickListener(v->{String q=question.getText().toString().trim();if(q.isEmpty()){answer.setText("Saisissez une question.");return;}if(q.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>8000){answer.setText("Question trop longue (8000 octets maximum).");return;}new android.app.AlertDialog.Builder(this).setMessage("Votre question sera envoyée à IONOS puis à Gemini. Votre analyse gratuite quotidienne sera utilisée. Continuer ?").setNegativeButton("Annuler",null).setPositiveButton("Continuer",(d,w)->individualAnalyse(q,deep.isChecked(),answer,result)).show();});
   android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(panel);
-  new android.app.AlertDialog.Builder(this).setTitle("Compte individuel — bêta 6D5").setView(scroll).setPositiveButton("Fermer",null).show();individualRequest("",result);
+  new android.app.AlertDialog.Builder(this).setTitle("Compte individuel — bêta 6D7").setView(scroll).setPositiveButton("Fermer",null).show();individualRequest("",result);
  }
 
  private void individualAnalyse(String question,boolean deep,android.widget.TextView answer,android.widget.TextView status){
@@ -399,6 +411,7 @@ public class MainActivity extends Activity {
   @JavascriptInterface public boolean isAdTest(){return BuildConfig.DEBUG;}
   @JavascriptInterface public void openManual(){runOnUiThread(()->showManual());}
   @JavascriptInterface public void simulateIndividualSpend(){runOnUiThread(()->simulationAction("sim_spend",""));}
+  @JavascriptInterface public void checkRewardPreparation(){runOnUiThread(()->MainActivity.this.checkRewardPreparation());}
   @JavascriptInterface public void testReward(){runOnUiThread(()->showReward());}
   @JavascriptInterface public void privacyAds(){runOnUiThread(()->{
    if(consent==null)return;
