@@ -37,7 +37,8 @@ public class MainActivity extends Activity {
  private void startAds() {
   if(isFinishing() || isDestroyed() || adsStarted || consent==null || !consent.canRequestAds()) return;
   adsStarted=true;
-  MobileAds.initialize(this,status -> runOnUiThread(() -> {
+  if(BuildConfig.DEBUG) MobileAds.setRequestConfiguration(MobileAds.getRequestConfiguration().toBuilder().setTestDeviceIds(java.util.Collections.singletonList("864DBA79F7AECB0CD0E157CE5974E0D6")).build());
+   MobileAds.initialize(this,status -> runOnUiThread(() -> {
    if(isFinishing() || isDestroyed() || !consent.canRequestAds()) return;
    banner=new AdView(this); banner.setAdUnitId(BANNER); banner.setAdSize(AdSize.BANNER);
    banner.setAdListener(new AdListener(){@Override public void onAdLoaded(){adSlot.setVisibility(android.view.View.VISIBLE);}
@@ -94,6 +95,39 @@ public class MainActivity extends Activity {
   }}catch(Exception e){msg="Serveur publicitaire individuel indisponible.";}final String m=msg;final boolean permit=allowed;runOnUiThread(()->{individualPubBusy=false;if(!isDestroyed()){liveRewardAllowed=permit;individualPubMessage(m);if(!BuildConfig.DEBUG){web.evaluateJavascript("document.getElementById('rewardButton').hidden="+(!permit),null);if(permit)loadReward();}}});}).start();
  }
  private void checkRewardPreparation(){
+   if(!BuildConfig.DEBUG||isDestroyed()||rewardPreparing||rewardShowing||simIndividualBusy)return;
+   if(!adsStarted||consent==null||!consent.canRequestAds()){adMessage("Consentement ou SDK indisponible.");return;}
+   AdRequest request=new AdRequest.Builder().build();
+   if(!request.isTestDevice(this)){adMessage("Appareil non reconnu en mode test : aucune annonce demandée.");return;}
+   rewardPreparing=true;adMessage("Préparation du test SSV Google…");
+   new Thread(()->{try{
+    String t=deviceSecret(false);if(!validBetaToken(t))throw new IllegalArgumentException("Compte individuel requis.");
+    org.json.JSONObject r=individualHttp(t,"","status","",false,"pub-individuelle.php");
+    if(r.optInt("http_status")!=200||!r.optBoolean("real_rewards_enabled")||r.optBoolean("credits_depensables_actifs"))throw new IllegalArgumentException("Réception seule requise.");
+    org.json.JSONObject p=individualHttp(t,"","prepare","",false,"pub-individuelle.php");
+    String uid=p.optString("user_id"),nonce=p.optString("custom_data");
+    if(p.optInt("http_status")!=200||!uid.matches("b6_[a-f0-9]{32}")||!uid.equals(r.optString("compte"))||!nonce.matches("[a-f0-9]{64}"))throw new IllegalArgumentException("Autorisation refusée.");
+    runOnUiThread(()->{if(isDestroyed()||isFinishing()){rewardPreparing=false;return;}
+     if(!request.isTestDevice(this)||!consent.canRequestAds()){rewardPreparing=false;adMessage("Mode test indisponible.");return;}
+     RewardedAd.load(this,"ca-app-pub-6133833109928352/9571442997",request,new RewardedAdLoadCallback(){
+      @Override public void onAdFailedToLoad(LoadAdError e){rewardPreparing=false;adMessage("Test SSV : chargement impossible ("+e.getCode()+").");}
+      @Override public void onAdLoaded(RewardedAd ad){
+       if(isDestroyed()||isFinishing()||!consent.canRequestAds()||!request.isTestDevice(MainActivity.this)){rewardPreparing=false;return;}
+       new android.app.AlertDialog.Builder(MainActivity.this).setTitle("Test SSV Google").setMessage("Vérifiez le badge Annonce test. S'il est absent, fermez immédiatement sans interaction.").setNegativeButton("Annuler",(d,w)->rewardPreparing=false).setOnCancelListener(d->rewardPreparing=false).setPositiveButton("Afficher le test",(d,w)->{
+        rewardPreparing=false;if(isDestroyed()||isFinishing()||!consent.canRequestAds()||!request.isTestDevice(MainActivity.this))return;
+        rewardShowing=true;ad.setServerSideVerificationOptions(new ServerSideVerificationOptions.Builder().setUserId(uid).setCustomData(nonce).build());
+        ad.setFullScreenContentCallback(new FullScreenContentCallback(){
+         @Override public void onAdDismissedFullScreenContent(){rewardShowing=false;refreshIndividualPub();}
+         @Override public void onAdFailedToShowFullScreenContent(AdError e){rewardShowing=false;adMessage("Test SSV : affichage impossible.");}
+        });
+        ad.show(MainActivity.this,item->adMessage("Test terminé. Attente du retour signé Google ; actualisez le quota. Aucun crédit attribué par Android."));
+       }).show();
+      }
+     });
+    });
+   }catch(Exception e){String m=e instanceof IllegalArgumentException?e.getMessage():"Préparation SSV indisponible.";runOnUiThread(()->{rewardPreparing=false;adMessage(m);});}}).start();
+ }
+ private void oldCheckRewardPreparation(){
   if(!BuildConfig.DEBUG||isDestroyed()||rewardPreparing||rewardShowing||simIndividualBusy)return;
   rewardPreparing=true;adMessage("Test de préparation serveur, sans publicité…");
   new Thread(()->{String msg;try{
@@ -205,7 +239,7 @@ public class MainActivity extends Activity {
   android.widget.TextView answer=new android.widget.TextView(this);answer.setTextIsSelectable(true);panel.addView(answer);
   analyse.setOnClickListener(v->{String q=question.getText().toString().trim();if(q.isEmpty()){answer.setText("Saisissez une question.");return;}if(q.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>8000){answer.setText("Question trop longue (8000 octets maximum).");return;}new android.app.AlertDialog.Builder(this).setMessage("Votre question sera envoyée à IONOS puis à Gemini. Votre analyse gratuite quotidienne sera utilisée. Continuer ?").setNegativeButton("Annuler",null).setPositiveButton("Continuer",(d,w)->individualAnalyse(q,deep.isChecked(),answer,result)).show();});
   android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(panel);
-  new android.app.AlertDialog.Builder(this).setTitle("Compte individuel — bêta 6D7").setView(scroll).setPositiveButton("Fermer",null).show();individualRequest("",result);
+  new android.app.AlertDialog.Builder(this).setTitle("Compte individuel — bêta 6D8").setView(scroll).setPositiveButton("Fermer",null).show();individualRequest("",result);
  }
 
  private void individualAnalyse(String question,boolean deep,android.widget.TextView answer,android.widget.TextView status){
