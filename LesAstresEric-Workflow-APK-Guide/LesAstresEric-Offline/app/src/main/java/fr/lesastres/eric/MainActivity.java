@@ -194,9 +194,9 @@ public class MainActivity extends Activity {
   String encrypted=android.util.Base64.encodeToString(c.getIV(),android.util.Base64.NO_WRAP)+":"+android.util.Base64.encodeToString(c.doFinal(value.getBytes(java.nio.charset.StandardCharsets.UTF_8)),android.util.Base64.NO_WRAP);
   if(!prefs.edit().putString("encrypted",encrypted).commit())throw new java.io.IOException();return value;
  }
- private org.json.JSONObject individualHttp(String secret,String invitation,String action,String question,boolean deep) throws Exception {return individualHttp(secret,invitation,action,question,deep,invitation.isEmpty()?"analyse-individuelle.php":"inscription-beta.php");}
+ private org.json.JSONObject individualHttp(String secret,String invitation,String action,String question,boolean deep) throws Exception {return individualHttp(secret,invitation,action,question,deep,invitation.isEmpty()?"analyse-individuelle-6D17.php":"inscription-beta.php");}
  private org.json.JSONObject individualHttp(String secret,String invitation,String action,String question,boolean deep,String endpoint) throws Exception {
-  if(!endpoint.equals("analyse-individuelle.php")&&!endpoint.equals("inscription-beta.php")&&!endpoint.equals("pub-individuelle.php")&&!endpoint.equals("analyse-individuelle-6D17.php"))throw new IllegalArgumentException();
+  if(!endpoint.equals("inscription-beta.php")&&!endpoint.equals("pub-individuelle.php")&&!endpoint.equals("analyse-individuelle-6D17.php"))throw new IllegalArgumentException();
   javax.net.ssl.HttpsURLConnection c=(javax.net.ssl.HttpsURLConnection)new java.net.URL("https://astres.jeboost.com/api/"+endpoint).openConnection();
   try {
    c.setInstanceFollowRedirects(false);c.setConnectTimeout(10000);c.setReadTimeout(45000);c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("X-Astres-Device-Token",secret);c.setRequestProperty("Content-Type","application/x-www-form-urlencoded; charset=UTF-8");
@@ -217,28 +217,12 @@ public class MainActivity extends Activity {
    if(secret.isEmpty())msg="Compte individuel non activé — invitation requise une seule fois.";
    else {
     org.json.JSONObject r=individualCall(secret,invite);org.json.JSONObject a=r.optJSONObject("compte");
-    if(r.optInt("http_status")==200 && a!=null && a.optInt("active")==1){msg="Compte individuel actif : "+a.optString("id")+"\nQuota individuel : "+(r.optBoolean("gratuit_disponible")?"disponible":"utilisé")+" • Solde : "+a.optInt("balance")+"\n"+(r.optBoolean("analyse_active")?"Analyses individuelles activées.":"Activation enregistrée. Retrouvez votre compte pour actualiser les analyses.");}
+    if(r.optInt("http_status")==200 && a!=null && a.optInt("active")==1){msg="Compte individuel actif : "+a.optString("id")+"\nQuota individuel : "+(r.optBoolean("gratuit_disponible")?"disponible":"utilisé")+" • Solde : "+a.optInt("balance")+(r.has("reservations_incertaines")?"\nCrédit pilote : "+(r.optBoolean("credit_pilote_disponible")?"disponible":"indisponible")+" • Réservations incertaines : "+r.optInt("reservations_incertaines"):"")+"\n"+(r.optBoolean("analyse_active")?"Analyses individuelles activées.":"Activation enregistrée. Retrouvez votre compte pour actualiser les analyses.");}
     else msg="Compte individuel : "+r.optString("error","Réponse serveur invalide")+" (HTTP "+r.optInt("http_status")+")";
    }
   }catch(Exception e){msg="Compte individuel : connexion ou stockage chiffré indisponible. Réessayez sans effacer les données.";}
   final String m=msg;runOnUiThread(()->{individualBusy=false;if(!isDestroyed()){individualMessage(m);if(result!=null)result.setText(m);refreshIndividualPub();}});
   }).start();
- }
- private void testServer6D17(android.widget.TextView result){
-  if(individualBusy||isDestroyed())return;
-  individualBusy=true;result.setText("Test 6D17 en cours (récupération des droits si nécessaire)…");
-  new Thread(()->{String msg;try{
-   String secret=deviceSecret(false);
-   if(!validBetaToken(secret))msg="Compte individuel non activé.";
-   else {
-    org.json.JSONObject r=individualHttp(secret,"","status","",false,"analyse-individuelle-6D17.php");
-    org.json.JSONObject a=r.optJSONObject("compte");
-    if(r.optInt("http_status")==200 && a!=null && a.optInt("active")==1 && r.has("reservations_incertaines") && r.has("gemini_called") && !r.optBoolean("gemini_called",true)){
-     msg="6D17 : HTTP 200 — compte autorisé.\nGratuit : "+r.optBoolean("gratuit_disponible")+"\nPilote : "+r.optBoolean("credit_pilote_disponible")+"\nSSV test : "+r.optBoolean("credit_test_ssv_disponible")+"\nRéservations incertaines : "+r.optInt("reservations_incertaines")+"\nBudget restant : "+r.optDouble("remaining_eur")+" €\nGemini appelé : false";
-    }else msg="6D17 : HTTP "+r.optInt("http_status")+" — "+r.optString("error","Réponse inattendue");
-   }
-  }catch(Exception e){msg="6D17 : connexion ou stockage indisponible.";}
-  final String m=msg;runOnUiThread(()->{individualBusy=false;if(!isDestroyed())result.setText(m);});}).start();
  }
  private void individualDialog(){
   android.widget.LinearLayout panel=new android.widget.LinearLayout(this);panel.setOrientation(1);panel.setPadding(24,16,24,16);
@@ -249,62 +233,18 @@ public class MainActivity extends Activity {
   android.widget.TextView result=new android.widget.TextView(this);panel.addView(result);
   register.setOnClickListener(v->{String code=invitation.getText().toString().trim();if(!validBetaToken(code)){result.setText("Invitation invalide : 44 caractères requis.");return;}individualRequest(code,result);});
   status.setOnClickListener(v->individualRequest("",result));
-  android.widget.Button test17=new android.widget.Button(this);test17.setText("Tester le serveur 6D17");panel.addView(test17);
-  android.widget.TextView testResult=new android.widget.TextView(this);panel.addView(testResult);
-  test17.setOnClickListener(v->testServer6D17(testResult));
   android.widget.EditText question=new android.widget.EditText(this);question.setHint("Question astrologique, sans données personnelles");question.setMinLines(2);panel.addView(question);
   android.widget.CheckBox deep=new android.widget.CheckBox(this);deep.setText("Analyse approfondie");panel.addView(deep);
   android.widget.Button analyse=new android.widget.Button(this);analyse.setText("Analyser avec mon compte");panel.addView(analyse);
   android.widget.TextView answer=new android.widget.TextView(this);answer.setTextIsSelectable(true);panel.addView(answer);
-  analyse.setOnClickListener(v->{String q=question.getText().toString().trim();if(q.isEmpty()){answer.setText("Saisissez une question.");return;}if(q.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>8000){answer.setText("Question trop longue (8000 octets maximum).");return;}new android.app.AlertDialog.Builder(this).setMessage("Votre question sera envoyée à IONOS puis à Gemini. Votre analyse gratuite quotidienne sera utilisée. Continuer ?").setNegativeButton("Annuler",null).setPositiveButton("Continuer",(d,w)->individualAnalyse(q,deep.isChecked(),answer,result)).show();});
-  android.widget.Button analyseTest=new android.widget.Button(this);analyseTest.setText("Analyse test 6D17");panel.addView(analyseTest);
-  analyseTest.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setMessage("Test réel 6D17 : une question fixe sera envoyée à Gemini et un droit disponible pourra être consommé. Continuer ?").setNegativeButton("Annuler",null).setPositiveButton("Continuer",(d,w)->controlledAnalyse6D17(answer,testResult)).show());
-  android.widget.Button refusal=new android.widget.Button(this);refusal.setText("Test refus serveur 6D17");panel.addView(refusal);
-  refusal.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setMessage("Test privé : une demande réelle sans crédit sera envoyée au serveur. Si le serveur accepte par erreur, un appel Gemini est possible. Continuer ?").setNegativeButton("Annuler",null).setPositiveButton("Continuer",(d,w)->testRefusal6D17(answer,testResult)).show());
+  analyse.setOnClickListener(v->{String q=question.getText().toString().trim();if(q.isEmpty()){answer.setText("Saisissez une question.");return;}if(q.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>8000){answer.setText("Question trop longue (8000 octets maximum).");return;}new android.app.AlertDialog.Builder(this).setMessage("Votre question sera envoyée à IONOS puis à Gemini. Un droit disponible sera consommé si le serveur accepte la demande. Continuer ?").setNegativeButton("Annuler",null).setPositiveButton("Continuer",(d,w)->individualAnalyse(q,deep.isChecked(),answer,result)).show();});
   android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(panel);
-  new android.app.AlertDialog.Builder(this).setTitle("Compte individuel — bêta 6D21").setView(scroll).setPositiveButton("Fermer",null).show();individualRequest("",result);
+  new android.app.AlertDialog.Builder(this).setTitle("Compte individuel — bêta 6D22").setView(scroll).setPositiveButton("Fermer",null).show();individualRequest("",result);
  }
 
- private void testRefusal6D17(android.widget.TextView answer,android.widget.TextView status){
-  if(betaBusy||individualBusy||isDestroyed())return;
-  betaBusy=true;individualBusy=true;answer.setText("Contrôle du refus serveur en cours…");
-  new Thread(()->{String msg;try{
-   String t=deviceSecret(false);
-   if(!validBetaToken(t))msg="Compte non activé.";
-   else {
-    org.json.JSONObject before=individualHttp(t,"","status","",false,"analyse-individuelle-6D17.php");
-    org.json.JSONObject a=before.optJSONObject("compte");
-    if(before.optInt("http_status")!=200||a==null||!"b6_2a06de29ac38bf975274b232d5d770e4".equals(a.optString("id"))||a.optInt("active")!=1||before.optBoolean("gratuit_disponible",true)||before.optBoolean("credit_pilote_disponible",true)||before.optBoolean("credit_test_ssv_disponible",true)||before.optBoolean("credits_reels_actifs",true)||before.optInt("reservations_incertaines",-1)!=0||!before.has("remaining_eur"))msg="Test annulé : compte pilote et absence de droits requis.";
-    else {
-     org.json.JSONObject r=individualHttp(t,"","analyse","Que symbolise Jupiter en astrologie ?",false,"analyse-individuelle-6D17.php");
-     org.json.JSONObject after=individualHttp(t,"","status","",false,"analyse-individuelle-6D17.php");
-     boolean ok=r.optInt("http_status")==429&&r.optString("error").equals("Quota gratuit déjà utilisé ; aucun crédit disponible")&&r.has("gemini_called")&&!r.optBoolean("gemini_called",true)&&after.optInt("http_status")==200&&after.has("remaining_eur")&&Math.abs(before.optDouble("remaining_eur")-after.optDouble("remaining_eur"))<0.000001&&after.optInt("reservations_incertaines",-1)==0;
-     msg=(ok?"Refus serveur conforme":"Résultat inattendu : ne pas relancer")+"\nHTTP "+r.optInt("http_status")+" — "+r.optString("error","Pas de message d’erreur")+"\nGemini : "+r.optString("gemini_called","inconnu")+"\nBudget avant : "+before.optDouble("remaining_eur")+" €\nBudget après : "+after.optString("remaining_eur","inconnu")+" €";
-    }
-   }
-  }catch(Exception e){msg="Test interrompu : vérifier le journal avant toute nouvelle tentative.";}
-  final String m=msg;runOnUiThread(()->{betaBusy=false;individualBusy=false;if(!isDestroyed()){answer.setText(m);testServer6D17(status);}});}).start();
- }
- private void controlledAnalyse6D17(android.widget.TextView answer,android.widget.TextView status){
-  if(betaBusy||individualBusy||isDestroyed())return;
-  betaBusy=true;individualBusy=true;answer.setText("Analyse test 6D17 en cours…");
-  new Thread(()->{String msg;try{
-   String t=deviceSecret(false);
-   if(!validBetaToken(t))msg="Compte non activé.";
-   else {
-    org.json.JSONObject r=individualHttp(t,"","status","",false,"analyse-individuelle-6D17.php");
-    if(r.optInt("http_status")!=200||r.optBoolean("gratuit_disponible",true)||!r.optBoolean("credit_pilote_disponible")||r.optInt("reservations_incertaines",-1)!=0)msg="Test annulé : crédit pilote seul requis, quota gratuit utilisé et aucune réservation incertaine.";
-    else {
-     r=individualHttp(t,"","analyse","Que symbolise Jupiter en astrologie ?",false,"analyse-individuelle-6D17.php");
-     msg="6D17 HTTP "+r.optInt("http_status")+"\n"+(r.optInt("http_status")==200?r.optString("analyse")+"\nSource : "+r.optString("source_credit")+"\nGemini : "+r.optString("gemini_called")+"\nBudget : "+r.optDouble("remaining_eur")+" €":r.optString("error","Erreur serveur"));
-    }
-   }
-  }catch(Exception e){msg="Résultat incertain : ne relancez pas avant vérification du serveur.";}
-  final String m=msg;runOnUiThread(()->{betaBusy=false;individualBusy=false;if(!isDestroyed()){answer.setText(m);testServer6D17(status);answer.post(()->{android.view.ViewParent p=answer.getParent();if(p instanceof android.widget.LinearLayout&&p.getParent() instanceof android.widget.ScrollView)((android.widget.ScrollView)p.getParent()).smoothScrollTo(0,answer.getTop());});}});}).start();
- }
  private void individualAnalyse(String question,boolean deep,android.widget.TextView answer,android.widget.TextView status){
   if(betaBusy){answer.setText("Analyse déjà en cours.");return;}betaBusy=true;answer.setText("Analyse en cours…");
-  new Thread(()->{String msg;try{String t=deviceSecret(false);if(!validBetaToken(t))msg="Activez votre compte individuel.";else{org.json.JSONObject r=individualHttp(t,"","analyse",question,deep);msg=r.optInt("http_status")==200?r.optString("analyse")+"\n\nDurée serveur : "+r.optDouble("duree_secondes")+" s":"HTTP "+r.optInt("http_status")+" : "+r.optString("error","Erreur serveur");}}catch(Exception e){msg="Connexion impossible ou réponse invalide.";}final String m=msg;runOnUiThread(()->{betaBusy=false;if(!isDestroyed()){answer.setText(m);individualRequest("",status);answer.post(()->{android.view.ViewParent p=answer.getParent();if(p instanceof android.widget.LinearLayout&&p.getParent() instanceof android.widget.ScrollView)((android.widget.ScrollView)p.getParent()).smoothScrollTo(0,answer.getTop());});}});}).start();
+  new Thread(()->{String msg;try{String t=deviceSecret(false);if(!validBetaToken(t))msg="Activez votre compte individuel.";else{org.json.JSONObject r=individualHttp(t,"","analyse",question,deep);msg=r.optInt("http_status")==200?r.optString("analyse")+"\n\nDurée serveur : "+r.optDouble("duree_secondes")+" s":"HTTP "+r.optInt("http_status")+" : "+r.optString("error","Erreur serveur");}}catch(Exception e){msg="Connexion interrompue ou réponse invalide. Vérifiez votre quota avant de relancer.";}final String m=msg;runOnUiThread(()->{betaBusy=false;if(!isDestroyed()){answer.setText(m);individualRequest("",status);answer.post(()->{android.view.ViewParent p=answer.getParent();if(p instanceof android.widget.LinearLayout&&p.getParent() instanceof android.widget.ScrollView)((android.widget.ScrollView)p.getParent()).smoothScrollTo(0,answer.getTop());});}});}).start();
  }
  private String betaToken="";
  private boolean saveBetaToken(String value){
@@ -497,7 +437,7 @@ public class MainActivity extends Activity {
      if(prompt.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>8000)throw new IllegalArgumentException("Données trop longues pour IONOS (8000 octets). Réduisez la période ou utilisez votre clé personnelle.");
      org.json.JSONObject r=individualHttp(t,"","analyse",prompt,deep);if(r.optInt("http_status")!=200)raw=new org.json.JSONObject().put("error",r.optString("error","Erreur IONOS")).toString();
      else raw=new org.json.JSONObject().put("candidates",new org.json.JSONArray().put(new org.json.JSONObject().put("content",new org.json.JSONObject().put("parts",new org.json.JSONArray().put(new org.json.JSONObject().put("text",r.optString("analyse"))))))).toString();
-    }catch(Exception e){try{raw=new org.json.JSONObject().put("error",e instanceof IllegalArgumentException?e.getMessage():"Connexion IONOS impossible.").toString();}catch(Exception ignored){raw="{}";}}
+    }catch(Exception e){try{raw=new org.json.JSONObject().put("error",e instanceof IllegalArgumentException?e.getMessage():"Connexion IONOS interrompue. Vérifiez votre quota avant de relancer.").toString();}catch(Exception ignored){raw="{}";}}
     final String response=raw;runOnUiThread(()->{betaBusy=false;if(!isDestroyed()){web.evaluateJavascript("window.receiveGemini("+id+","+org.json.JSONObject.quote(response)+")",null);individualRequest("",null);}});}).start();
    });
   }
