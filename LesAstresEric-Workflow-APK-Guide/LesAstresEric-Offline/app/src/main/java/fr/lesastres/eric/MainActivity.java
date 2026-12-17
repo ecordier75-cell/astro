@@ -259,10 +259,32 @@ public class MainActivity extends Activity {
   analyse.setOnClickListener(v->{String q=question.getText().toString().trim();if(q.isEmpty()){answer.setText("Saisissez une question.");return;}if(q.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>8000){answer.setText("Question trop longue (8000 octets maximum).");return;}new android.app.AlertDialog.Builder(this).setMessage("Votre question sera envoyée à IONOS puis à Gemini. Votre analyse gratuite quotidienne sera utilisée. Continuer ?").setNegativeButton("Annuler",null).setPositiveButton("Continuer",(d,w)->individualAnalyse(q,deep.isChecked(),answer,result)).show();});
   android.widget.Button analyseTest=new android.widget.Button(this);analyseTest.setText("Analyse test 6D17");panel.addView(analyseTest);
   analyseTest.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setMessage("Test réel 6D17 : une question fixe sera envoyée à Gemini et un droit disponible pourra être consommé. Continuer ?").setNegativeButton("Annuler",null).setPositiveButton("Continuer",(d,w)->controlledAnalyse6D17(answer,testResult)).show());
+  android.widget.Button refusal=new android.widget.Button(this);refusal.setText("Test refus serveur 6D17");panel.addView(refusal);
+  refusal.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setMessage("Test privé : une demande réelle sans crédit sera envoyée au serveur. Si le serveur accepte par erreur, un appel Gemini est possible. Continuer ?").setNegativeButton("Annuler",null).setPositiveButton("Continuer",(d,w)->testRefusal6D17(answer,testResult)).show());
   android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(panel);
-  new android.app.AlertDialog.Builder(this).setTitle("Compte individuel — bêta 6D20").setView(scroll).setPositiveButton("Fermer",null).show();individualRequest("",result);
+  new android.app.AlertDialog.Builder(this).setTitle("Compte individuel — bêta 6D21").setView(scroll).setPositiveButton("Fermer",null).show();individualRequest("",result);
  }
 
+ private void testRefusal6D17(android.widget.TextView answer,android.widget.TextView status){
+  if(betaBusy||individualBusy||isDestroyed())return;
+  betaBusy=true;individualBusy=true;answer.setText("Contrôle du refus serveur en cours…");
+  new Thread(()->{String msg;try{
+   String t=deviceSecret(false);
+   if(!validBetaToken(t))msg="Compte non activé.";
+   else {
+    org.json.JSONObject before=individualHttp(t,"","status","",false,"analyse-individuelle-6D17.php");
+    org.json.JSONObject a=before.optJSONObject("compte");
+    if(before.optInt("http_status")!=200||a==null||!"b6_2a06de29ac38bf975274b232d5d770e4".equals(a.optString("id"))||a.optInt("active")!=1||before.optBoolean("gratuit_disponible",true)||before.optBoolean("credit_pilote_disponible",true)||before.optBoolean("credit_test_ssv_disponible",true)||before.optBoolean("credits_reels_actifs",true)||before.optInt("reservations_incertaines",-1)!=0||!before.has("remaining_eur"))msg="Test annulé : compte pilote et absence de droits requis.";
+    else {
+     org.json.JSONObject r=individualHttp(t,"","analyse","Que symbolise Jupiter en astrologie ?",false,"analyse-individuelle-6D17.php");
+     org.json.JSONObject after=individualHttp(t,"","status","",false,"analyse-individuelle-6D17.php");
+     boolean ok=r.optInt("http_status")==429&&r.optString("error").equals("Quota gratuit déjà utilisé ; aucun crédit disponible")&&r.has("gemini_called")&&!r.optBoolean("gemini_called",true)&&after.optInt("http_status")==200&&after.has("remaining_eur")&&Math.abs(before.optDouble("remaining_eur")-after.optDouble("remaining_eur"))<0.000001&&after.optInt("reservations_incertaines",-1)==0;
+     msg=(ok?"Refus serveur conforme":"Résultat inattendu : ne pas relancer")+"\nHTTP "+r.optInt("http_status")+" — "+r.optString("error","Pas de message d’erreur")+"\nGemini : "+r.optString("gemini_called","inconnu")+"\nBudget avant : "+before.optDouble("remaining_eur")+" €\nBudget après : "+after.optString("remaining_eur","inconnu")+" €";
+    }
+   }
+  }catch(Exception e){msg="Test interrompu : vérifier le journal avant toute nouvelle tentative.";}
+  final String m=msg;runOnUiThread(()->{betaBusy=false;individualBusy=false;if(!isDestroyed()){answer.setText(m);testServer6D17(status);}});}).start();
+ }
  private void controlledAnalyse6D17(android.widget.TextView answer,android.widget.TextView status){
   if(betaBusy||individualBusy||isDestroyed())return;
   betaBusy=true;individualBusy=true;answer.setText("Analyse test 6D17 en cours…");
