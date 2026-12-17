@@ -257,10 +257,29 @@ public class MainActivity extends Activity {
   android.widget.Button analyse=new android.widget.Button(this);analyse.setText("Analyser avec mon compte");panel.addView(analyse);
   android.widget.TextView answer=new android.widget.TextView(this);answer.setTextIsSelectable(true);panel.addView(answer);
   analyse.setOnClickListener(v->{String q=question.getText().toString().trim();if(q.isEmpty()){answer.setText("Saisissez une question.");return;}if(q.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>8000){answer.setText("Question trop longue (8000 octets maximum).");return;}new android.app.AlertDialog.Builder(this).setMessage("Votre question sera envoyée à IONOS puis à Gemini. Votre analyse gratuite quotidienne sera utilisée. Continuer ?").setNegativeButton("Annuler",null).setPositiveButton("Continuer",(d,w)->individualAnalyse(q,deep.isChecked(),answer,result)).show();});
+  android.widget.Button analyseTest=new android.widget.Button(this);analyseTest.setText("Analyse test 6D17");panel.addView(analyseTest);
+  analyseTest.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setMessage("Test réel 6D17 : une question fixe sera envoyée à Gemini et un droit disponible pourra être consommé. Continuer ?").setNegativeButton("Annuler",null).setPositiveButton("Continuer",(d,w)->controlledAnalyse6D17(answer,testResult)).show());
   android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(panel);
-  new android.app.AlertDialog.Builder(this).setTitle("Compte individuel — bêta 6D8").setView(scroll).setPositiveButton("Fermer",null).show();individualRequest("",result);
+  new android.app.AlertDialog.Builder(this).setTitle("Compte individuel — bêta 6D20").setView(scroll).setPositiveButton("Fermer",null).show();individualRequest("",result);
  }
 
+ private void controlledAnalyse6D17(android.widget.TextView answer,android.widget.TextView status){
+  if(betaBusy||individualBusy||isDestroyed())return;
+  betaBusy=true;individualBusy=true;answer.setText("Analyse test 6D17 en cours…");
+  new Thread(()->{String msg;try{
+   String t=deviceSecret(false);
+   if(!validBetaToken(t))msg="Compte non activé.";
+   else {
+    org.json.JSONObject r=individualHttp(t,"","status","",false,"analyse-individuelle-6D17.php");
+    if(r.optInt("http_status")!=200||r.optBoolean("gratuit_disponible",true)||!r.optBoolean("credit_pilote_disponible")||r.optInt("reservations_incertaines",-1)!=0)msg="Test annulé : crédit pilote seul requis, quota gratuit utilisé et aucune réservation incertaine.";
+    else {
+     r=individualHttp(t,"","analyse","Que symbolise Jupiter en astrologie ?",false,"analyse-individuelle-6D17.php");
+     msg="6D17 HTTP "+r.optInt("http_status")+"\n"+(r.optInt("http_status")==200?r.optString("analyse")+"\nSource : "+r.optString("source_credit")+"\nGemini : "+r.optString("gemini_called")+"\nBudget : "+r.optDouble("remaining_eur")+" €":r.optString("error","Erreur serveur"));
+    }
+   }
+  }catch(Exception e){msg="Résultat incertain : ne relancez pas avant vérification du serveur.";}
+  final String m=msg;runOnUiThread(()->{betaBusy=false;individualBusy=false;if(!isDestroyed()){answer.setText(m);testServer6D17(status);answer.post(()->{android.view.ViewParent p=answer.getParent();if(p instanceof android.widget.LinearLayout&&p.getParent() instanceof android.widget.ScrollView)((android.widget.ScrollView)p.getParent()).smoothScrollTo(0,answer.getTop());});}});}).start();
+ }
  private void individualAnalyse(String question,boolean deep,android.widget.TextView answer,android.widget.TextView status){
   if(betaBusy){answer.setText("Analyse déjà en cours.");return;}betaBusy=true;answer.setText("Analyse en cours…");
   new Thread(()->{String msg;try{String t=deviceSecret(false);if(!validBetaToken(t))msg="Activez votre compte individuel.";else{org.json.JSONObject r=individualHttp(t,"","analyse",question,deep);msg=r.optInt("http_status")==200?r.optString("analyse")+"\n\nDurée serveur : "+r.optDouble("duree_secondes")+" s":"HTTP "+r.optInt("http_status")+" : "+r.optString("error","Erreur serveur");}}catch(Exception e){msg="Connexion impossible ou réponse invalide.";}final String m=msg;runOnUiThread(()->{betaBusy=false;if(!isDestroyed()){answer.setText(m);individualRequest("",status);answer.post(()->{android.view.ViewParent p=answer.getParent();if(p instanceof android.widget.LinearLayout&&p.getParent() instanceof android.widget.ScrollView)((android.widget.ScrollView)p.getParent()).smoothScrollTo(0,answer.getTop());});}});}).start();
