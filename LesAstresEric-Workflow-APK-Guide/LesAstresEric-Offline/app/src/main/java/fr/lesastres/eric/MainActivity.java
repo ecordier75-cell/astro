@@ -196,7 +196,7 @@ public class MainActivity extends Activity {
  }
  private org.json.JSONObject individualHttp(String secret,String invitation,String action,String question,boolean deep) throws Exception {return individualHttp(secret,invitation,action,question,deep,invitation.isEmpty()?"analyse-individuelle.php":"inscription-beta.php");}
  private org.json.JSONObject individualHttp(String secret,String invitation,String action,String question,boolean deep,String endpoint) throws Exception {
-  if(!endpoint.equals("analyse-individuelle.php")&&!endpoint.equals("inscription-beta.php")&&!endpoint.equals("pub-individuelle.php"))throw new IllegalArgumentException();
+  if(!endpoint.equals("analyse-individuelle.php")&&!endpoint.equals("inscription-beta.php")&&!endpoint.equals("pub-individuelle.php")&&!endpoint.equals("analyse-individuelle-6D14.php"))throw new IllegalArgumentException();
   javax.net.ssl.HttpsURLConnection c=(javax.net.ssl.HttpsURLConnection)new java.net.URL("https://astres.jeboost.com/api/"+endpoint).openConnection();
   try {
    c.setInstanceFollowRedirects(false);c.setConnectTimeout(10000);c.setReadTimeout(45000);c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("X-Astres-Device-Token",secret);c.setRequestProperty("Content-Type","application/x-www-form-urlencoded; charset=UTF-8");
@@ -224,6 +224,22 @@ public class MainActivity extends Activity {
   final String m=msg;runOnUiThread(()->{individualBusy=false;if(!isDestroyed()){individualMessage(m);if(result!=null)result.setText(m);refreshIndividualPub();}});
   }).start();
  }
+ private void testServer6D14(android.widget.TextView result){
+  if(individualBusy||isDestroyed())return;
+  individualBusy=true;result.setText("Test 6D14 en cours…");
+  new Thread(()->{String msg;try{
+   String secret=deviceSecret(false);
+   if(!validBetaToken(secret))msg="Compte individuel non activé.";
+   else {
+    org.json.JSONObject r=individualHttp(secret,"","status","",false,"analyse-individuelle-6D14.php");
+    org.json.JSONObject a=r.optJSONObject("compte");
+    if(r.optInt("http_status")==200 && a!=null && a.optInt("active")==1 && r.has("gemini_called") && !r.optBoolean("gemini_called",true)){
+     msg="6D14 : HTTP 200 — compte autorisé.\nGratuit : "+r.optBoolean("gratuit_disponible")+"\nPilote : "+r.optBoolean("credit_pilote_disponible")+"\nSSV test : "+r.optBoolean("credit_test_ssv_disponible")+"\nBudget restant : "+r.optDouble("remaining_eur")+" €\nGemini appelé : false";
+    }else msg="6D14 : HTTP "+r.optInt("http_status")+" — "+r.optString("error","Réponse inattendue");
+   }
+  }catch(Exception e){msg="6D14 : connexion ou stockage indisponible.";}
+  final String m=msg;runOnUiThread(()->{individualBusy=false;if(!isDestroyed())result.setText(m);});}).start();
+ }
  private void individualDialog(){
   android.widget.LinearLayout panel=new android.widget.LinearLayout(this);panel.setOrientation(1);panel.setPadding(24,16,24,16);
   android.widget.TextView info=new android.widget.TextView(this);info.setText("Activation unique sur invitation. Votre identifiant est généré et enregistré automatiquement. Les analyses IONOS utilisent ce compte individuel.");panel.addView(info);
@@ -233,6 +249,9 @@ public class MainActivity extends Activity {
   android.widget.TextView result=new android.widget.TextView(this);panel.addView(result);
   register.setOnClickListener(v->{String code=invitation.getText().toString().trim();if(!validBetaToken(code)){result.setText("Invitation invalide : 44 caractères requis.");return;}individualRequest(code,result);});
   status.setOnClickListener(v->individualRequest("",result));
+  android.widget.Button test14=new android.widget.Button(this);test14.setText("Tester le serveur 6D14");panel.addView(test14);
+  android.widget.TextView testResult=new android.widget.TextView(this);panel.addView(testResult);
+  test14.setOnClickListener(v->testServer6D14(testResult));
   android.widget.EditText question=new android.widget.EditText(this);question.setHint("Question astrologique, sans données personnelles");question.setMinLines(2);panel.addView(question);
   android.widget.CheckBox deep=new android.widget.CheckBox(this);deep.setText("Analyse approfondie");panel.addView(deep);
   android.widget.Button analyse=new android.widget.Button(this);analyse.setText("Analyser avec mon compte");panel.addView(analyse);
