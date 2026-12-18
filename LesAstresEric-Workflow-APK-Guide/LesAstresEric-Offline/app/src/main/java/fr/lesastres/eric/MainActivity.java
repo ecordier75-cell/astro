@@ -238,32 +238,49 @@ public class MainActivity extends Activity {
   android.widget.Button analyse=new android.widget.Button(this);analyse.setText("Analyser avec mon compte");panel.addView(analyse);
   android.widget.TextView answer=new android.widget.TextView(this);answer.setTextIsSelectable(true);panel.addView(answer);
   analyse.setOnClickListener(v->{String q=question.getText().toString().trim();if(q.isEmpty()){answer.setText("Saisissez une question.");return;}if(q.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>8000){answer.setText("Question trop longue (8000 octets maximum).");return;}new android.app.AlertDialog.Builder(this).setMessage("Votre question sera envoyée à IONOS puis à Gemini. Un droit disponible sera consommé si le serveur accepte la demande. Continuer ?").setNegativeButton("Annuler",null).setPositiveButton("Continuer",(d,w)->individualAnalyse(q,deep.isChecked(),answer,result)).show();});
-  android.widget.Button pubTest=new android.widget.Button(this);pubTest.setText("Tester l’autorisation publicitaire");panel.addView(pubTest);
+  android.widget.Button pubTest=new android.widget.Button(this);pubTest.setText("Regarder une publicité de test");panel.addView(pubTest);
   android.widget.TextView pubResult=new android.widget.TextView(this);panel.addView(pubResult);
-  pubTest.setOnClickListener(v->testPub6D23(pubTest,pubResult));
+  pubTest.setOnClickListener(v->testPub6D24(pubTest,pubResult));
   android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(panel);
-  new android.app.AlertDialog.Builder(this).setTitle("Compte individuel — bêta 6D23").setView(scroll).setPositiveButton("Fermer",null).show();individualRequest("",result);
+  new android.app.AlertDialog.Builder(this).setTitle("Compte individuel — bêta 6D24").setView(scroll).setPositiveButton("Fermer",null).show();individualRequest("",result);
  }
 
- private boolean pubTest6D23Busy=false;
- private void testPub6D23(android.widget.Button button,android.widget.TextView result){
-  if(pubTest6D23Busy||isDestroyed())return;
-  pubTest6D23Busy=true;button.setEnabled(false);result.setText("Vérification en cours…");
-  new Thread(()->{String msg;try{
-   String t=deviceSecret(false);
-   if(!validBetaToken(t))msg="Compte individuel requis.";
-   else {
-    org.json.JSONObject r=individualHttp(t,"","prepare","",false,"pub-individuelle-6D23.php");
-    int code=r.optInt("http_status");
-    if(code==200){
-     boolean ok="test_isole".equals(r.optString("mode"))&&r.has("credits_commerciaux_actifs")&&!r.optBoolean("credits_commerciaux_actifs",true)&&r.optInt("credits_attribues",-1)==0&&r.has("gemini_called")&&!r.optBoolean("gemini_called",true)&&r.optString("custom_data").matches("[0-9a-f]{64}")&&r.optInt("validite_secondes")==1800&&r.optInt("autorisations_en_attente")==1;
-     msg="6D23 HTTP 200 — "+(ok?"Autorisation de test créée.":"Réponse inattendue : ne pas poursuivre.")+"\nValidité : "+r.optInt("validite_secondes")+" s\nAutorisations en attente : "+r.optInt("autorisations_en_attente",-1)+"\nCrédits attribués : "+r.optInt("credits_attribues",-1)+"\nCrédits commerciaux actifs : "+r.optString("credits_commerciaux_actifs","inconnu")+"\nGemini : "+r.optString("gemini_called","inconnu");
-    }else msg="6D23 HTTP "+code+" : "+r.optString("error","Erreur serveur");
-   }
-  }catch(Exception e){msg="Connexion interrompue. Une autorisation peut être en attente pendant 30 minutes.";}
-  final String m=msg;runOnUiThread(()->{pubTest6D23Busy=false;if(!isDestroyed()){button.setEnabled(true);result.setText(m);result.post(()->{android.view.ViewParent parent=result.getParent();if(parent instanceof android.widget.LinearLayout&&parent.getParent() instanceof android.widget.ScrollView)((android.widget.ScrollView)parent.getParent()).smoothScrollTo(0,result.getTop());});}});
-  }).start();
+ private void testPub6D24(android.widget.Button button,android.widget.TextView result){
+  if(!BuildConfig.DEBUG||isDestroyed()||isFinishing()||rewardPreparing||rewardShowing)return;
+  if(!adsStarted||consent==null||!consent.canRequestAds()){result.setText("SDK ou consentement indisponible.");return;}
+  AdRequest request=new AdRequest.Builder().build();
+  if(!request.isTestDevice(this)){result.setText("Appareil non reconnu en mode test : aucune annonce demandée.");return;}
+  rewardPreparing=true;button.setEnabled(false);result.setText("Autorisation sécurisée en cours…");
+  new Thread(()->{try{
+   String t=deviceSecret(false);if(!validBetaToken(t))throw new IllegalArgumentException("Compte individuel requis.");
+   org.json.JSONObject r=individualHttp(t,"","prepare","",false,"pub-individuelle-6D23.php");
+   if(r.optInt("http_status")!=200)throw new IllegalArgumentException("HTTP "+r.optInt("http_status")+" : "+r.optString("error","Autorisation refusée"));
+   String uid=r.optString("user_id"),nonce=r.optString("custom_data");
+   if(!"test_isole".equals(r.optString("mode"))||r.optBoolean("credits_commerciaux_actifs",true)||r.optInt("credits_attribues",-1)!=0||r.optBoolean("gemini_called",true)||!uid.matches("b6_[a-f0-9]{32}")||!nonce.matches("[a-f0-9]{64}")||r.optInt("validite_secondes")!=1800||r.optInt("autorisations_en_attente")!=1)throw new IllegalArgumentException("Autorisation inattendue.");
+   runOnUiThread(()->{
+    if(isDestroyed()||isFinishing()||!button.isAttachedToWindow()||!consent.canRequestAds()||!request.isTestDevice(this)){finishPub24(button,result,"Test annulé.");return;}
+    result.setText("Autorisation obtenue. Chargement de l’annonce test…");
+    RewardedAd.load(this,"ca-app-pub-6133833109928352/9571442997",request,new RewardedAdLoadCallback(){
+     @Override public void onAdFailedToLoad(LoadAdError e){finishPub24(button,result,"Chargement impossible ("+e.getCode()+"). Autorisation valable 30 minutes.");}
+     @Override public void onAdLoaded(RewardedAd ad){
+      if(isDestroyed()||isFinishing()||!button.isAttachedToWindow()||!consent.canRequestAds()||!request.isTestDevice(MainActivity.this)){finishPub24(button,result,"Test annulé.");return;}
+      new android.app.AlertDialog.Builder(MainActivity.this).setTitle("Publicité de test 6D24").setMessage("Vérifiez la mention Annonce test. Si elle est absente, fermez immédiatement sans interaction.").setNegativeButton("Annuler",(d,w)->finishPub24(button,result,"Test annulé.")).setOnCancelListener(d->finishPub24(button,result,"Test annulé.")).setPositiveButton("Afficher",(d,w)->{
+       if(isDestroyed()||isFinishing()||!button.isAttachedToWindow()||!consent.canRequestAds()||!request.isTestDevice(MainActivity.this)){finishPub24(button,result,"Test annulé.");return;}
+       rewardShowing=true;rewardPreparing=false;final boolean[] earned={false};
+       ad.setServerSideVerificationOptions(new ServerSideVerificationOptions.Builder().setUserId(uid).setCustomData(nonce).build());
+       ad.setFullScreenContentCallback(new FullScreenContentCallback(){
+        @Override public void onAdDismissedFullScreenContent(){rewardShowing=false;finishPub24(button,result,earned[0]?"Récompense locale reçue. Retour signé Google à vérifier sur IONOS. Aucun crédit attribué.":"Annonce fermée. Aucune récompense locale reçue.");}
+        @Override public void onAdFailedToShowFullScreenContent(AdError e){rewardShowing=false;finishPub24(button,result,"Affichage impossible.");}
+       });
+       ad.show(MainActivity.this,item->{earned[0]=true;result.setText("Récompense locale reçue. Validation serveur en attente.");});
+      }).show();
+     }
+    });
+   });
+  }catch(Exception e){String m=e instanceof IllegalArgumentException?e.getMessage():"Connexion indisponible. Autorisation éventuellement en attente.";runOnUiThread(()->finishPub24(button,result,m));}}).start();
  }
+ private void finishPub24(android.widget.Button button,android.widget.TextView result,String message){rewardPreparing=false;if(!isDestroyed()){button.setEnabled(true);result.setText(message);}}
+
 
  private void individualAnalyse(String question,boolean deep,android.widget.TextView answer,android.widget.TextView status){
   if(betaBusy){answer.setText("Analyse déjà en cours.");return;}betaBusy=true;answer.setText("Analyse en cours…");
@@ -468,7 +485,7 @@ public class MainActivity extends Activity {
   @JavascriptInterface public boolean isAdTest(){return BuildConfig.DEBUG;}
   @JavascriptInterface public void openManual(){runOnUiThread(()->showManual());}
   @JavascriptInterface public void simulateIndividualSpend(){runOnUiThread(()->simulationAction("sim_spend",""));}
-  @JavascriptInterface public void checkRewardPreparation(){runOnUiThread(()->MainActivity.this.checkRewardPreparation());}
+  @JavascriptInterface public void checkRewardPreparation(){runOnUiThread(()->adMessage("Utilisez le bouton publicité de test dans Mon compte individuel."));}
   @JavascriptInterface public void testReward(){runOnUiThread(()->showReward());}
   @JavascriptInterface public void privacyAds(){runOnUiThread(()->{
    if(consent==null)return;
