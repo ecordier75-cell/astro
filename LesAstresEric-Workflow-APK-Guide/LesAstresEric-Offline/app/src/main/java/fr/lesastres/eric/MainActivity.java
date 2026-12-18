@@ -196,7 +196,7 @@ public class MainActivity extends Activity {
  }
  private org.json.JSONObject individualHttp(String secret,String invitation,String action,String question,boolean deep) throws Exception {return individualHttp(secret,invitation,action,question,deep,invitation.isEmpty()?"analyse-individuelle-6D17.php":"inscription-beta.php");}
  private org.json.JSONObject individualHttp(String secret,String invitation,String action,String question,boolean deep,String endpoint) throws Exception {
-  if(!endpoint.equals("inscription-beta.php")&&!endpoint.equals("pub-individuelle.php")&&!endpoint.equals("analyse-individuelle-6D17.php"))throw new IllegalArgumentException();
+  if(!endpoint.equals("inscription-beta.php")&&!endpoint.equals("pub-individuelle.php")&&!endpoint.equals("analyse-individuelle-6D17.php")&&!endpoint.equals("pub-individuelle-6D23.php"))throw new IllegalArgumentException();
   javax.net.ssl.HttpsURLConnection c=(javax.net.ssl.HttpsURLConnection)new java.net.URL("https://astres.jeboost.com/api/"+endpoint).openConnection();
   try {
    c.setInstanceFollowRedirects(false);c.setConnectTimeout(10000);c.setReadTimeout(45000);c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("X-Astres-Device-Token",secret);c.setRequestProperty("Content-Type","application/x-www-form-urlencoded; charset=UTF-8");
@@ -238,8 +238,31 @@ public class MainActivity extends Activity {
   android.widget.Button analyse=new android.widget.Button(this);analyse.setText("Analyser avec mon compte");panel.addView(analyse);
   android.widget.TextView answer=new android.widget.TextView(this);answer.setTextIsSelectable(true);panel.addView(answer);
   analyse.setOnClickListener(v->{String q=question.getText().toString().trim();if(q.isEmpty()){answer.setText("Saisissez une question.");return;}if(q.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>8000){answer.setText("Question trop longue (8000 octets maximum).");return;}new android.app.AlertDialog.Builder(this).setMessage("Votre question sera envoyée à IONOS puis à Gemini. Un droit disponible sera consommé si le serveur accepte la demande. Continuer ?").setNegativeButton("Annuler",null).setPositiveButton("Continuer",(d,w)->individualAnalyse(q,deep.isChecked(),answer,result)).show();});
+  android.widget.Button pubTest=new android.widget.Button(this);pubTest.setText("Tester l’autorisation publicitaire");panel.addView(pubTest);
+  android.widget.TextView pubResult=new android.widget.TextView(this);panel.addView(pubResult);
+  pubTest.setOnClickListener(v->testPub6D23(pubTest,pubResult));
   android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(panel);
-  new android.app.AlertDialog.Builder(this).setTitle("Compte individuel — bêta 6D22").setView(scroll).setPositiveButton("Fermer",null).show();individualRequest("",result);
+  new android.app.AlertDialog.Builder(this).setTitle("Compte individuel — bêta 6D23").setView(scroll).setPositiveButton("Fermer",null).show();individualRequest("",result);
+ }
+
+ private boolean pubTest6D23Busy=false;
+ private void testPub6D23(android.widget.Button button,android.widget.TextView result){
+  if(pubTest6D23Busy||isDestroyed())return;
+  pubTest6D23Busy=true;button.setEnabled(false);result.setText("Vérification en cours…");
+  new Thread(()->{String msg;try{
+   String t=deviceSecret(false);
+   if(!validBetaToken(t))msg="Compte individuel requis.";
+   else {
+    org.json.JSONObject r=individualHttp(t,"","prepare","",false,"pub-individuelle-6D23.php");
+    int code=r.optInt("http_status");
+    if(code==200){
+     boolean ok="test_isole".equals(r.optString("mode"))&&r.has("credits_commerciaux_actifs")&&!r.optBoolean("credits_commerciaux_actifs",true)&&r.optInt("credits_attribues",-1)==0&&r.has("gemini_called")&&!r.optBoolean("gemini_called",true)&&r.optString("custom_data").matches("[0-9a-f]{64}")&&r.optInt("validite_secondes")==1800&&r.optInt("autorisations_en_attente")==1;
+     msg="6D23 HTTP 200 — "+(ok?"Autorisation de test créée.":"Réponse inattendue : ne pas poursuivre.")+"\nValidité : "+r.optInt("validite_secondes")+" s\nAutorisations en attente : "+r.optInt("autorisations_en_attente",-1)+"\nCrédits attribués : "+r.optInt("credits_attribues",-1)+"\nCrédits commerciaux actifs : "+r.optString("credits_commerciaux_actifs","inconnu")+"\nGemini : "+r.optString("gemini_called","inconnu");
+    }else msg="6D23 HTTP "+code+" : "+r.optString("error","Erreur serveur");
+   }
+  }catch(Exception e){msg="Connexion interrompue. Une autorisation peut être en attente pendant 30 minutes.";}
+  final String m=msg;runOnUiThread(()->{pubTest6D23Busy=false;if(!isDestroyed()){button.setEnabled(true);result.setText(m);result.post(()->{android.view.ViewParent parent=result.getParent();if(parent instanceof android.widget.LinearLayout&&parent.getParent() instanceof android.widget.ScrollView)((android.widget.ScrollView)parent.getParent()).smoothScrollTo(0,result.getTop());});}});
+  }).start();
  }
 
  private void individualAnalyse(String question,boolean deep,android.widget.TextView answer,android.widget.TextView status){
