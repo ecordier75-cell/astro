@@ -196,7 +196,7 @@ public class MainActivity extends Activity {
  }
  private org.json.JSONObject individualHttp(String secret,String invitation,String action,String question,boolean deep) throws Exception {return individualHttp(secret,invitation,action,question,deep,invitation.isEmpty()?"analyse-individuelle-6D31.php":"inscription-beta.php");}
  private org.json.JSONObject individualHttp(String secret,String invitation,String action,String question,boolean deep,String endpoint) throws Exception {
-  if(!endpoint.equals("inscription-beta.php")&&!endpoint.equals("pub-individuelle.php")&&!endpoint.equals("analyse-individuelle-6D31.php")&&!endpoint.equals("pub-individuelle-6D23.php"))throw new IllegalArgumentException();
+  if(!endpoint.equals("inscription-beta.php")&&!endpoint.equals("pub-individuelle.php")&&!endpoint.equals("analyse-individuelle-6D31.php")&&!endpoint.equals("pub-individuelle-6D23.php")&&!endpoint.equals("pub-commerciale-6D35.php"))throw new IllegalArgumentException();
   javax.net.ssl.HttpsURLConnection c=(javax.net.ssl.HttpsURLConnection)new java.net.URL("https://astres.jeboost.com/api/"+endpoint).openConnection();
   try {
    c.setInstanceFollowRedirects(false);c.setConnectTimeout(10000);c.setReadTimeout(45000);c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("X-Astres-Device-Token",secret);c.setRequestProperty("Content-Type","application/x-www-form-urlencoded; charset=UTF-8");
@@ -224,6 +224,23 @@ public class MainActivity extends Activity {
   final String m=msg;runOnUiThread(()->{individualBusy=false;if(!isDestroyed()){individualMessage(m);if(result!=null)result.setText(m);refreshIndividualPub();}});
   }).start();
  }
+ private static final String COMMERCIAL_REWARD_UNIT = "ca-app-pub-6133833109928352/3193439153"; // Reserved; never loaded in this beta.
+ private void commercialStatus6D37(android.widget.Button button,android.widget.TextView result){
+  if(isDestroyed()||isFinishing())return;
+  button.setEnabled(false);result.setText("Vérification commerciale en cours…");
+  new Thread(()->{String msg;try{
+   String secret=deviceSecret(false);
+   if(!validBetaToken(secret))msg="Compte individuel actif requis.";
+   else {
+    org.json.JSONObject r=individualHttp(secret,"","status","",false,"pub-commerciale-6D35.php");
+    if(r.optInt("http_status")==200 && r.has("credits_commerciaux_actifs")){
+     msg="Serveur commercial : HTTP 200 — compte reconnu.\nMonétisation serveur : "+(r.optBoolean("credits_commerciaux_actifs")?"active (affichage bloqué dans cette bêta)":"désactivée")+"\nAutorisations en attente : "+r.optInt("autorisations_en_attente")+"\nAucune publicité commerciale chargée.";
+    }else msg="Serveur commercial : HTTP "+r.optInt("http_status")+" — "+r.optString("error","Réponse invalide");
+   }
+  }catch(Exception e){msg="Serveur commercial indisponible.";}final String m=msg;
+  runOnUiThread(()->{if(!isDestroyed()){button.setEnabled(true);result.setText(m);}});
+  }).start();
+ }
  private void individualDialog(){
   android.widget.LinearLayout panel=new android.widget.LinearLayout(this);panel.setOrientation(1);panel.setPadding(24,16,24,16);
   android.widget.TextView info=new android.widget.TextView(this);info.setText("Activation unique sur invitation. Votre identifiant est généré et enregistré automatiquement. Les analyses IONOS utilisent ce compte individuel.");panel.addView(info);
@@ -241,8 +258,11 @@ public class MainActivity extends Activity {
   android.widget.Button pubTest=new android.widget.Button(this);pubTest.setText("Regarder une publicité de test");panel.addView(pubTest);
   android.widget.TextView pubResult=new android.widget.TextView(this);panel.addView(pubResult);
   pubTest.setOnClickListener(v->testPub6D24(pubTest,pubResult));
+  android.widget.Button commercial=new android.widget.Button(this);commercial.setText("Tester le serveur commercial 6D35");panel.addView(commercial);
+  android.widget.TextView commercialResult=new android.widget.TextView(this);panel.addView(commercialResult);
+  commercial.setOnClickListener(v->commercialStatus6D37(commercial,commercialResult));
   android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(panel);
-  new android.app.AlertDialog.Builder(this).setTitle("Compte individuel — bêta 6D31").setView(scroll).setPositiveButton("Fermer",null).show();individualRequest("",result);
+  new android.app.AlertDialog.Builder(this).setTitle("Compte individuel — bêta 6D37").setView(scroll).setPositiveButton("Fermer",null).show();individualRequest("",result);
  }
 
  private void testPub6D24(android.widget.Button button,android.widget.TextView result){
