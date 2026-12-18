@@ -196,7 +196,7 @@ public class MainActivity extends Activity {
  }
  private org.json.JSONObject individualHttp(String secret,String invitation,String action,String question,boolean deep) throws Exception {return individualHttp(secret,invitation,action,question,deep,invitation.isEmpty()?"analyse-individuelle-6D31.php":"inscription-beta.php");}
  private org.json.JSONObject individualHttp(String secret,String invitation,String action,String question,boolean deep,String endpoint) throws Exception {
-  if(!endpoint.equals("inscription-beta.php")&&!endpoint.equals("pub-individuelle.php")&&!endpoint.equals("analyse-individuelle-6D31.php")&&!endpoint.equals("pub-individuelle-6D23.php")&&!endpoint.equals("pub-commerciale-6D35.php"))throw new IllegalArgumentException();
+  if(!endpoint.equals("inscription-beta.php")&&!endpoint.equals("pub-individuelle.php")&&!endpoint.equals("analyse-individuelle-6D31.php")&&!endpoint.equals("pub-individuelle-6D23.php")&&!endpoint.equals("pub-commerciale-6D35.php")&&!endpoint.equals("pub-validation-6D38C.php"))throw new IllegalArgumentException();
   javax.net.ssl.HttpsURLConnection c=(javax.net.ssl.HttpsURLConnection)new java.net.URL("https://astres.jeboost.com/api/"+endpoint).openConnection();
   try {
    c.setInstanceFollowRedirects(false);c.setConnectTimeout(10000);c.setReadTimeout(45000);c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("X-Astres-Device-Token",secret);c.setRequestProperty("Content-Type","application/x-www-form-urlencoded; charset=UTF-8");
@@ -224,7 +224,7 @@ public class MainActivity extends Activity {
   final String m=msg;runOnUiThread(()->{individualBusy=false;if(!isDestroyed()){individualMessage(m);if(result!=null)result.setText(m);refreshIndividualPub();}});
   }).start();
  }
- private static final String COMMERCIAL_REWARD_UNIT = "ca-app-pub-6133833109928352/3193439153"; // Reserved; never loaded in this beta.
+ private static final String COMMERCIAL_REWARD_UNIT = "ca-app-pub-6133833109928352/3193439153"; // Loaded only by the debug validation flow on a recognized test device.
  private void commercialStatus6D37(android.widget.Button button,android.widget.TextView result){
   if(isDestroyed()||isFinishing())return;
   button.setEnabled(false);result.setText("Vérification commerciale en cours…");
@@ -261,10 +261,58 @@ public class MainActivity extends Activity {
   android.widget.Button commercial=new android.widget.Button(this);commercial.setText("Tester le serveur commercial 6D35");panel.addView(commercial);
   android.widget.TextView commercialResult=new android.widget.TextView(this);panel.addView(commercialResult);
   commercial.setOnClickListener(v->commercialStatus6D37(commercial,commercialResult));
+  android.widget.Button validation=new android.widget.Button(this);validation.setText("Tester le circuit commercial (annonce test)");panel.addView(validation);
+  android.widget.TextView validationResult=new android.widget.TextView(this);panel.addView(validationResult);
+  validation.setOnClickListener(v->testValidation38(validation,validationResult));
+  android.widget.Button validationStatus=new android.widget.Button(this);validationStatus.setText("Actualiser le compteur de validation");panel.addView(validationStatus);
+  validationStatus.setOnClickListener(v->validationStatus38(validationStatus,validationResult));
   android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(panel);
-  new android.app.AlertDialog.Builder(this).setTitle("Compte individuel — bêta 6D37").setView(scroll).setPositiveButton("Fermer",null).show();individualRequest("",result);
+  new android.app.AlertDialog.Builder(this).setTitle("Compte individuel — bêta 6D38E").setView(scroll).setPositiveButton("Fermer",null).show();individualRequest("",result);
  }
 
+ private void testValidation38(android.widget.Button button,android.widget.TextView result){
+  if(!BuildConfig.DEBUG||isDestroyed()||isFinishing()||rewardPreparing||rewardShowing)return;
+  if(!adsStarted||consent==null||!consent.canRequestAds()){result.setText("SDK ou consentement indisponible.");return;}
+  AdRequest request=new AdRequest.Builder().build();
+  if(!request.isTestDevice(this)){result.setText("Appareil non reconnu en mode test : aucune annonce demandée.");return;}
+  rewardPreparing=true;button.setEnabled(false);result.setText("Autorisation sécurisée en cours…");
+  new Thread(()->{try{
+   String t=deviceSecret(false);if(!validBetaToken(t))throw new IllegalArgumentException("Compte individuel requis.");
+   org.json.JSONObject r=individualHttp(t,"","prepare","",false,"pub-validation-6D38C.php");
+   if(r.optInt("http_status")!=200)throw new IllegalArgumentException("HTTP "+r.optInt("http_status")+" : "+r.optString("error","Autorisation refusée"));
+   String uid=r.optString("user_id"),nonce=r.optString("custom_data");
+   if(!"validation_isolee".equals(r.optString("mode"))||r.optBoolean("attribution_commerciale_active",true)||r.optInt("recompenses_validation",-1)<0||r.optBoolean("gemini_called",true)||!uid.matches("b6_[a-f0-9]{32}")||!nonce.matches("[a-f0-9]{64}")||r.optInt("validite_secondes")!=1800||r.optInt("autorisations_en_attente")!=1)throw new IllegalArgumentException("Autorisation inattendue.");
+   runOnUiThread(()->{
+    if(isDestroyed()||isFinishing()||!button.isAttachedToWindow()||!consent.canRequestAds()||!request.isTestDevice(this)){finishPub24(button,result,"Test annulé.");return;}
+    result.setText("Autorisation obtenue. Chargement de l’annonce test…");
+    RewardedAd.load(this,COMMERCIAL_REWARD_UNIT,request,new RewardedAdLoadCallback(){
+     @Override public void onAdFailedToLoad(LoadAdError e){finishPub24(button,result,"Chargement impossible ("+e.getCode()+"). Autorisation valable 30 minutes.");}
+     @Override public void onAdLoaded(RewardedAd ad){
+      if(isDestroyed()||isFinishing()||!button.isAttachedToWindow()||!consent.canRequestAds()||!request.isTestDevice(MainActivity.this)){finishPub24(button,result,"Test annulé.");return;}
+      new android.app.AlertDialog.Builder(MainActivity.this).setTitle("Validation commerciale 6D38E").setMessage("Vérifiez la mention Annonce test. Si elle est absente, fermez immédiatement sans interaction.").setNegativeButton("Annuler",(d,w)->finishPub24(button,result,"Test annulé.")).setOnCancelListener(d->finishPub24(button,result,"Test annulé.")).setPositiveButton("Afficher",(d,w)->{
+       if(isDestroyed()||isFinishing()||!button.isAttachedToWindow()||!consent.canRequestAds()||!request.isTestDevice(MainActivity.this)){finishPub24(button,result,"Test annulé.");return;}
+       rewardShowing=true;rewardPreparing=false;final boolean[] earned={false};
+       ad.setServerSideVerificationOptions(new ServerSideVerificationOptions.Builder().setUserId(uid).setCustomData(nonce).build());
+       ad.setFullScreenContentCallback(new FullScreenContentCallback(){
+        @Override public void onAdDismissedFullScreenContent(){rewardShowing=false;finishPub24(button,result,earned[0]?"Récompense locale reçue. Actualisez le compteur de validation.":"Annonce fermée. Aucune récompense locale reçue.");}
+        @Override public void onAdFailedToShowFullScreenContent(AdError e){rewardShowing=false;finishPub24(button,result,"Affichage impossible.");}
+       });
+       ad.show(MainActivity.this,item->{earned[0]=true;result.setText("Récompense locale reçue. Validation serveur en attente.");});
+      }).show();
+     }
+    });
+   });
+  }catch(Exception e){String m=e instanceof IllegalArgumentException?e.getMessage():"Connexion indisponible. Autorisation éventuellement en attente.";runOnUiThread(()->finishPub24(button,result,m));}}).start();
+ }
+ private void validationStatus38(android.widget.Button button,android.widget.TextView result){
+  button.setEnabled(false);
+  new Thread(()->{String msg;try{
+   String t=deviceSecret(false);if(!validBetaToken(t))throw new IllegalArgumentException();
+   org.json.JSONObject r=individualHttp(t,"","status","",false,"pub-validation-6D38C.php");
+   if(r.optInt("http_status")==200 && "validation_isolee".equals(r.optString("mode")) && !r.optBoolean("attribution_commerciale_active",true) && r.optInt("recompenses_validation",-1)>=0)msg="Récompenses de validation : "+r.optInt("recompenses_validation")+"\nAutorisations en attente : "+r.optInt("autorisations_en_attente")+"\nMonétisation réelle : désactivée.";
+   else msg="HTTP "+r.optInt("http_status")+" : "+r.optString("error","Réponse inattendue");
+  }catch(Exception e){msg="Validation indisponible.";}final String m=msg;runOnUiThread(()->{if(!isDestroyed()){button.setEnabled(true);result.setText(m);}});}).start();
+ }
  private void testPub6D24(android.widget.Button button,android.widget.TextView result){
   if(!BuildConfig.DEBUG||isDestroyed()||isFinishing()||rewardPreparing||rewardShowing)return;
   if(!adsStarted||consent==null||!consent.canRequestAds()){result.setText("SDK ou consentement indisponible.");return;}
