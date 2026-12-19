@@ -194,9 +194,9 @@ public class MainActivity extends Activity {
   String encrypted=android.util.Base64.encodeToString(c.getIV(),android.util.Base64.NO_WRAP)+":"+android.util.Base64.encodeToString(c.doFinal(value.getBytes(java.nio.charset.StandardCharsets.UTF_8)),android.util.Base64.NO_WRAP);
   if(!prefs.edit().putString("encrypted",encrypted).commit())throw new java.io.IOException();return value;
  }
- private org.json.JSONObject individualHttp(String secret,String invitation,String action,String question,boolean deep) throws Exception {return individualHttp(secret,invitation,action,question,deep,invitation.isEmpty()?"analyse-individuelle-6D31.php":"inscription-beta.php");}
+ private org.json.JSONObject individualHttp(String secret,String invitation,String action,String question,boolean deep) throws Exception {return individualHttp(secret,invitation,action,question,deep,invitation.isEmpty()?"analyse-individuelle-6D39.php":"inscription-beta.php");}
  private org.json.JSONObject individualHttp(String secret,String invitation,String action,String question,boolean deep,String endpoint) throws Exception {
-  if(!endpoint.equals("inscription-beta.php")&&!endpoint.equals("pub-individuelle.php")&&!endpoint.equals("analyse-individuelle-6D31.php")&&!endpoint.equals("pub-individuelle-6D23.php")&&!endpoint.equals("pub-commerciale-6D35.php")&&!endpoint.equals("pub-validation-6D38C.php"))throw new IllegalArgumentException();
+  if(!endpoint.equals("inscription-beta.php")&&!endpoint.equals("pub-individuelle.php")&&!endpoint.equals("analyse-individuelle-6D39.php")&&!endpoint.equals("pub-individuelle-6D23.php")&&!endpoint.equals("pub-commerciale-6D35.php")&&!endpoint.equals("pub-validation-6D38C.php"))throw new IllegalArgumentException();
   javax.net.ssl.HttpsURLConnection c=(javax.net.ssl.HttpsURLConnection)new java.net.URL("https://astres.jeboost.com/api/"+endpoint).openConnection();
   try {
    c.setInstanceFollowRedirects(false);c.setConnectTimeout(10000);c.setReadTimeout(45000);c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("X-Astres-Device-Token",secret);c.setRequestProperty("Content-Type","application/x-www-form-urlencoded; charset=UTF-8");
@@ -217,7 +217,7 @@ public class MainActivity extends Activity {
    if(secret.isEmpty())msg="Compte individuel non activé — invitation requise une seule fois.";
    else {
     org.json.JSONObject r=individualCall(secret,invite);org.json.JSONObject a=r.optJSONObject("compte");
-    if(r.optInt("http_status")==200 && a!=null && a.optInt("active")==1){msg="Compte individuel actif : "+a.optString("id")+"\nQuota individuel : "+(r.optBoolean("gratuit_disponible")?"disponible":"utilisé")+" • Solde : "+a.optInt("balance")+(r.has("reservations_incertaines")?"\nCrédit pilote : "+(r.optBoolean("credit_pilote_disponible")?"disponible":"indisponible")+"\nCrédit publicitaire de test : "+(r.optInt("credits_test_6d25_disponibles",r.optBoolean("credit_test_6d25_disponible")?1:0)+" disponible(s)")+" • Réservations incertaines : "+r.optInt("reservations_incertaines"):"")+"\n"+(r.optBoolean("analyse_active")?"Analyses individuelles activées.":"Activation enregistrée. Retrouvez votre compte pour actualiser les analyses.");}
+    if(r.optInt("http_status")==200 && a!=null && a.optInt("active")==1){msg="Compte individuel actif : "+a.optString("id")+"\nQuota individuel : "+(r.optBoolean("gratuit_disponible")?"disponible":"utilisé")+" • Solde : "+a.optInt("balance")+(r.has("reservations_incertaines")?"\nCrédit pilote : "+(r.optBoolean("credit_pilote_disponible")?"disponible":"indisponible")+"\nCrédit publicitaire de test : "+(r.optInt("credits_test_6d25_disponibles",r.optBoolean("credit_test_6d25_disponible")?1:0)+" disponible(s)")+"\nCrédits commerciaux disponibles : "+(r.has("credits_commerciaux_disponibles")?String.valueOf(r.optInt("credits_commerciaux_disponibles")):"non renseignés")+"\nMonétisation réelle : "+(r.optBoolean("credits_reels_actifs")?"active côté serveur":"désactivée")+"\nRéservations incertaines : "+r.optInt("reservations_incertaines"):"")+"\n"+(r.optBoolean("analyse_active")?"Analyses individuelles activées.":"Activation enregistrée. Retrouvez votre compte pour actualiser les analyses.");}
     else msg="Compte individuel : "+r.optString("error","Réponse serveur invalide")+" (HTTP "+r.optInt("http_status")+")";
    }
   }catch(Exception e){msg="Compte individuel : connexion ou stockage chiffré indisponible. Réessayez sans effacer les données.";}
@@ -267,7 +267,7 @@ public class MainActivity extends Activity {
   android.widget.Button validationStatus=new android.widget.Button(this);validationStatus.setText("Actualiser le compteur de validation");panel.addView(validationStatus);
   validationStatus.setOnClickListener(v->validationStatus38(validationStatus,validationResult));
   android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(panel);
-  new android.app.AlertDialog.Builder(this).setTitle("Compte individuel — bêta 6D38E").setView(scroll).setPositiveButton("Fermer",null).show();individualRequest("",result);
+  new android.app.AlertDialog.Builder(this).setTitle("Compte individuel — bêta 6D41").setView(scroll).setPositiveButton("Fermer",null).show();individualRequest("",result);
  }
 
  private void testValidation38(android.widget.Button button,android.widget.TextView result){
