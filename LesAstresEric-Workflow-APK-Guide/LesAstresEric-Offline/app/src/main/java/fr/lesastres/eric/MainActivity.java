@@ -267,7 +267,7 @@ public class MainActivity extends Activity {
   android.widget.Button validationStatus=new android.widget.Button(this);validationStatus.setText("Actualiser le compteur de validation");panel.addView(validationStatus);
   validationStatus.setOnClickListener(v->validationStatus38(validationStatus,validationResult));
   android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(panel);
-  new android.app.AlertDialog.Builder(this).setTitle("Compte individuel — bêta 6D61").setView(scroll).setPositiveButton("Fermer",null).show();individualRequest("",result);
+  new android.app.AlertDialog.Builder(this).setTitle("Compte individuel — bêta 6D64").setView(scroll).setPositiveButton("Fermer",null).show();individualRequest("",result);
  }
 
  private void testValidation38(android.widget.Button button,android.widget.TextView result){
