@@ -168,9 +168,9 @@ public class MainActivity extends Activity {
  private void quotaMessage(String msg){if(web!=null&&!isDestroyed())web.evaluateJavascript("(function(){var e=document.getElementById('ionosQuota');if(e)e.textContent="+org.json.JSONObject.quote(msg)+";})()",null);}
  private void refreshQuota(){
   if(isDestroyed()||quotaBusy||betaBusy)return;
-  final String t=loadBetaToken();if(!validBetaToken(t)){quotaMessage("IONOS : jeton à configurer");return;}
-  quotaBusy=true;quotaMessage("IONOS : actualisation du quota…");
-  new Thread(()->{String msg;try{org.json.JSONObject r=betaCall(t,"status","",false);if(r.optInt("http_status")!=200)msg="IONOS : quota indisponible (HTTP "+r.optInt("http_status")+")";else msg="Analyse gratuite : "+(r.optBoolean("gratuit_disponible")?"disponible":"utilisée")+" • Crédits vérifiés : "+r.optInt("credits_verifies_disponibles");}catch(Exception e){msg="IONOS : quota indisponible hors connexion";}final String value=msg;runOnUiThread(()->{quotaBusy=false;if(!isDestroyed()){if(t.equals(loadBetaToken()))quotaMessage(value);else refreshQuota();}});}).start();
+  final String t=loadBetaToken();if(!validBetaToken(t)){quotaMessage("le service IA : jeton à configurer");return;}
+  quotaBusy=true;quotaMessage("le service IA : actualisation du quota…");
+  new Thread(()->{String msg;try{org.json.JSONObject r=betaCall(t,"status","",false);if(r.optInt("http_status")!=200)msg="le service IA : quota indisponible (HTTP "+r.optInt("http_status")+")";else msg="Analyse gratuite : "+(r.optBoolean("gratuit_disponible")?"disponible":"utilisée")+" • Crédits vérifiés : "+r.optInt("credits_verifies_disponibles");}catch(Exception e){msg="le service IA : quota indisponible hors connexion";}final String value=msg;runOnUiThread(()->{quotaBusy=false;if(!isDestroyed()){if(t.equals(loadBetaToken()))quotaMessage(value);else refreshQuota();}});}).start();
  }
  @Override protected void onPause(){if(banner!=null)banner.pause();super.onPause();}
  @Override protected void onResume(){super.onResume();if(banner!=null)banner.resume();individualRequest("",null);}
@@ -243,7 +243,7 @@ public class MainActivity extends Activity {
  }
  private void individualDialog(){
   android.widget.LinearLayout panel=new android.widget.LinearLayout(this);panel.setOrientation(1);panel.setPadding(24,16,24,16);
-  android.widget.TextView info=new android.widget.TextView(this);info.setText("Activation unique sur invitation. Votre identifiant est généré et enregistré automatiquement. Les analyses IONOS utilisent ce compte individuel.");panel.addView(info);
+  android.widget.TextView info=new android.widget.TextView(this);info.setText("Activation unique sur invitation. Votre identifiant est généré et enregistré automatiquement. Les analyses IA utilisent ce compte individuel.");panel.addView(info);
   android.widget.EditText invitation=new android.widget.EditText(this);invitation.setSingleLine(true);invitation.setHint("Code d’invitation (44 caractères)");invitation.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);invitation.setTransformationMethod(android.text.method.PasswordTransformationMethod.getInstance());panel.addView(invitation);
   android.widget.Button register=new android.widget.Button(this);register.setText("Activer mon compte");panel.addView(register);
   android.widget.Button status=new android.widget.Button(this);status.setText("Retrouver mon compte");panel.addView(status);
@@ -254,7 +254,7 @@ public class MainActivity extends Activity {
   android.widget.CheckBox deep=new android.widget.CheckBox(this);deep.setText("Analyse approfondie");panel.addView(deep);
   android.widget.Button analyse=new android.widget.Button(this);analyse.setText("Analyser avec mon compte");panel.addView(analyse);
   android.widget.TextView answer=new android.widget.TextView(this);answer.setTextIsSelectable(true);panel.addView(answer);
-  analyse.setOnClickListener(v->{String q=question.getText().toString().trim();if(q.isEmpty()){answer.setText("Saisissez une question.");return;}if(q.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>8000){answer.setText("Question trop longue (8000 octets maximum).");return;}new android.app.AlertDialog.Builder(this).setMessage("Votre question sera envoyée à IONOS puis à IA. Un droit disponible sera consommé si le serveur accepte la demande. Continuer ?").setNegativeButton("Annuler",null).setPositiveButton("Continuer",(d,w)->individualAnalyse(q,deep.isChecked(),answer,result)).show();});
+  analyse.setOnClickListener(v->{String q=question.getText().toString().trim();if(q.isEmpty()){answer.setText("Saisissez une question.");return;}if(q.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>8000){answer.setText("Question trop longue (8000 octets maximum).");return;}new android.app.AlertDialog.Builder(this).setMessage("Votre question sera envoyée à le service IA puis à IA. Un droit disponible sera consommé si le serveur accepte la demande. Continuer ?").setNegativeButton("Annuler",null).setPositiveButton("Continuer",(d,w)->individualAnalyse(q,deep.isChecked(),answer,result)).show();});
   android.widget.Button pubTest=new android.widget.Button(this);pubTest.setText("Regarder une publicité de test");panel.addView(pubTest);
   android.widget.TextView pubResult=new android.widget.TextView(this);panel.addView(pubResult);
   pubTest.setOnClickListener(v->testPub6D24(pubTest,pubResult));
@@ -267,7 +267,7 @@ public class MainActivity extends Activity {
   android.widget.Button validationStatus=new android.widget.Button(this);validationStatus.setText("Actualiser le compteur de validation");panel.addView(validationStatus);
   validationStatus.setOnClickListener(v->validationStatus38(validationStatus,validationResult));
   android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(panel);
-  new android.app.AlertDialog.Builder(this).setTitle("Compte individuel — bêta 6D54").setView(scroll).setPositiveButton("Fermer",null).show();individualRequest("",result);
+  new android.app.AlertDialog.Builder(this).setTitle("Compte individuel — bêta 6D61").setView(scroll).setPositiveButton("Fermer",null).show();individualRequest("",result);
  }
 
  private void testValidation38(android.widget.Button button,android.widget.TextView result){
@@ -337,7 +337,7 @@ public class MainActivity extends Activity {
        rewardShowing=true;rewardPreparing=false;final boolean[] earned={false};
        ad.setServerSideVerificationOptions(new ServerSideVerificationOptions.Builder().setUserId(uid).setCustomData(nonce).build());
        ad.setFullScreenContentCallback(new FullScreenContentCallback(){
-        @Override public void onAdDismissedFullScreenContent(){rewardShowing=false;finishPub24(button,result,earned[0]?"Récompense locale reçue. Retour signé Google à vérifier sur IONOS. Aucun crédit attribué.":"Annonce fermée. Aucune récompense locale reçue.");}
+        @Override public void onAdDismissedFullScreenContent(){rewardShowing=false;finishPub24(button,result,earned[0]?"Récompense locale reçue. Retour signé Google à vérifier sur notre serveur. Aucun crédit attribué.":"Annonce fermée. Aucune récompense locale reçue.");}
         @Override public void onAdFailedToShowFullScreenContent(AdError e){rewardShowing=false;finishPub24(button,result,"Affichage impossible.");}
        });
        ad.show(MainActivity.this,item->{earned[0]=true;result.setText("Récompense locale reçue. Validation serveur en attente.");});
@@ -381,12 +381,12 @@ public class MainActivity extends Activity {
   android.widget.EditText token=new android.widget.EditText(this);token.setHint("Jeton Android bêta (pas le jeton pilote)");token.setSingleLine(true);token.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);token.setTransformationMethod(android.text.method.PasswordTransformationMethod.getInstance());token.setText(betaToken.isEmpty()?loadBetaToken():betaToken);panel.addView(token);
   android.widget.TextView tokenInfo=new android.widget.TextView(this);panel.addView(tokenInfo);
   android.widget.Button erase=new android.widget.Button(this);erase.setText("Effacer le jeton");panel.addView(erase);
-  erase.setOnClickListener(v->{betaToken="";getSharedPreferences("beta_private",MODE_PRIVATE).edit().remove("encrypted").apply();token.setText("");token.requestFocus();quotaMessage("IONOS : jeton à configurer");});
+  erase.setOnClickListener(v->{betaToken="";getSharedPreferences("beta_private",MODE_PRIVATE).edit().remove("encrypted").apply();token.setText("");token.requestFocus();quotaMessage("le service IA : jeton à configurer");});
   android.widget.EditText question=new android.widget.EditText(this);question.setHint("Question astrologique, sans données personnelles");question.setMinLines(2);panel.addView(question);
   android.widget.CheckBox deep=new android.widget.CheckBox(this);deep.setText("Analyse approfondie");panel.addView(deep);
   android.widget.TextView result=new android.widget.TextView(this);result.setTextIsSelectable(true);panel.addView(result);
   android.widget.Button status=new android.widget.Button(this);status.setText("Consulter mon quota");panel.addView(status);
-  android.widget.Button analyse=new android.widget.Button(this);analyse.setText("Analyser via IONOS");panel.addView(analyse);
+  android.widget.Button analyse=new android.widget.Button(this);analyse.setText("Analyser via notre service IA");panel.addView(analyse);
   Runnable refreshToken=()->{
    String value=token.getText().toString().trim();boolean valid=validBetaToken(value);
    tokenInfo.setText(value.length()+" / 44 caractères — "+(valid?"format correct":"format incorrect"));
@@ -401,8 +401,8 @@ public class MainActivity extends Activity {
   refreshToken.run();
   android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(panel);
   status.setOnClickListener(v->{betaToken=token.getText().toString().trim();saveBetaToken(betaToken);betaRequest("status","",false,result);});
-  analyse.setOnClickListener(v->{betaToken=token.getText().toString().trim();saveBetaToken(betaToken);String q=question.getText().toString().trim();if(q.isEmpty()){result.setText("Saisissez une question.");return;}new android.app.AlertDialog.Builder(this).setMessage("Votre question sera envoyée à IONOS puis à un prestataire IA externe. Une analyse gratuite ou un crédit sera consommé. Continuer ?").setNegativeButton("Annuler",null).setPositiveButton("Continuer",(d,w)->betaRequest("analyse",q,deep.isChecked(),result)).show();});
-  new android.app.AlertDialog.Builder(this).setTitle("Éric IA — bêta privée IONOS (bêta 5)").setView(scroll).setPositiveButton("Fermer",null).show();
+  analyse.setOnClickListener(v->{betaToken=token.getText().toString().trim();saveBetaToken(betaToken);String q=question.getText().toString().trim();if(q.isEmpty()){result.setText("Saisissez une question.");return;}new android.app.AlertDialog.Builder(this).setMessage("Votre question sera envoyée à le service IA puis à un prestataire IA externe. Une analyse gratuite ou un crédit sera consommé. Continuer ?").setNegativeButton("Annuler",null).setPositiveButton("Continuer",(d,w)->betaRequest("analyse",q,deep.isChecked(),result)).show();});
+  new android.app.AlertDialog.Builder(this).setTitle("Éric IA — bêta privée le service IA (bêta 5)").setView(scroll).setPositiveButton("Fermer",null).show();
  }
  private org.json.JSONObject betaCall(String token,String action,String question,boolean deep) throws Exception {return betaHttp(token,action,question,deep,"android-beta.php");}
  private org.json.JSONObject betaHttp(String token,String action,String question,boolean deep,String endpoint) throws Exception {
@@ -523,7 +523,7 @@ public class MainActivity extends Activity {
   @JavascriptInterface public void simulateRewardFlow(){runOnUiThread(()->{
    if(!BuildConfig.DEBUG || isDestroyed())return;
    final String t=loadBetaToken();
-   if(!validBetaToken(t)){simulationMessage("Configurez IONOS avant le test.");return;}
+   if(!validBetaToken(t)){simulationMessage("Configurez le service IA avant le test.");return;}
    if(simulationBusy)return;simulationBusy=true;simulationMessage("Simulation isolée en cours…");
    new Thread(()->{String msg;try{
     org.json.JSONObject r=betaHttp(t,"selftest","",false,"android-pub.php");
@@ -542,10 +542,10 @@ public class MainActivity extends Activity {
     betaBusy=true;
     new Thread(()->{String raw;try{
      String t=deviceSecret(false);if(!validBetaToken(t))throw new IllegalArgumentException("Activez votre compte individuel avant de lancer une analyse.");
-     if(prompt.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>8000)throw new IllegalArgumentException("Données trop longues pour IONOS (8000 octets). Réduisez la période pour poursuivre.");
+     if(prompt.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>8000)throw new IllegalArgumentException("Données trop longues pour le service IA (8000 octets). Réduisez la période pour poursuivre.");
      org.json.JSONObject r=individualHttp(t,"","analyse",prompt,deep);if(r.optInt("http_status")!=200)raw=new org.json.JSONObject().put("error",r.optString("error","Service IA indisponible")).toString();
      else raw=new org.json.JSONObject().put("candidates",new org.json.JSONArray().put(new org.json.JSONObject().put("content",new org.json.JSONObject().put("parts",new org.json.JSONArray().put(new org.json.JSONObject().put("text",r.optString("analyse"))))))).toString();
-    }catch(Exception e){try{raw=new org.json.JSONObject().put("error",e instanceof IllegalArgumentException?e.getMessage():"Connexion IONOS interrompue. Vérifiez votre quota avant de relancer.").toString();}catch(Exception ignored){raw="{}";}}
+    }catch(Exception e){try{raw=new org.json.JSONObject().put("error",e instanceof IllegalArgumentException?e.getMessage():"Connexion au service IA interrompue. Vérifiez votre quota avant de relancer.").toString();}catch(Exception ignored){raw="{}";}}
     final String response=raw;runOnUiThread(()->{betaBusy=false;if(!isDestroyed()){web.evaluateJavascript("window.receiveAstresIA("+id+","+org.json.JSONObject.quote(response)+")",null);individualRequest("",null);}});}).start();
    });
   }
