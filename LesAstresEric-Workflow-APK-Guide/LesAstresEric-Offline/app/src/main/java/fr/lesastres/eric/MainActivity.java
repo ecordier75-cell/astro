@@ -199,7 +199,7 @@ public class MainActivity extends Activity {
   if(!endpoint.equals("inscription-beta.php")&&!endpoint.equals("pub-individuelle.php")&&!endpoint.equals("analyse-individuelle-6D54.php")&&!endpoint.equals("pub-individuelle-6D23.php")&&!endpoint.equals("pub-commerciale-6D52A.php")&&!endpoint.equals("pub-validation-6D38C.php"))throw new IllegalArgumentException();
   javax.net.ssl.HttpsURLConnection c=(javax.net.ssl.HttpsURLConnection)new java.net.URL("https://astres.jeboost.com/api/"+endpoint).openConnection();
   try {
-   c.setInstanceFollowRedirects(false);c.setConnectTimeout(10000);c.setReadTimeout(45000);c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("X-Astres-Device-Token",secret);c.setRequestProperty("Content-Type","application/x-www-form-urlencoded; charset=UTF-8");
+   c.setInstanceFollowRedirects(false);c.setConnectTimeout(10000);c.setReadTimeout(action.equals("analyse")?120000:45000);c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("X-Astres-Device-Token",secret);c.setRequestProperty("Content-Type","application/x-www-form-urlencoded; charset=UTF-8");
    String body=invitation.isEmpty()?"action="+action+"&mode="+(deep?"approfondi":"rapide")+"&question="+java.net.URLEncoder.encode(question,"UTF-8"):"action=register&invitation="+java.net.URLEncoder.encode(invitation,"UTF-8");
    try(java.io.OutputStream o=c.getOutputStream()){o.write(body.getBytes(java.nio.charset.StandardCharsets.UTF_8));}
    int code=c.getResponseCode();try(java.io.InputStream in=code==200?c.getInputStream():c.getErrorStream();java.io.ByteArrayOutputStream o=new java.io.ByteArrayOutputStream()){
@@ -267,7 +267,7 @@ public class MainActivity extends Activity {
   android.widget.Button validationStatus=new android.widget.Button(this);validationStatus.setText("Actualiser le compteur de validation");panel.addView(validationStatus);
   validationStatus.setOnClickListener(v->validationStatus38(validationStatus,validationResult));
   android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(panel);
-  new android.app.AlertDialog.Builder(this).setTitle("Compte individuel — bêta 6D64").setView(scroll).setPositiveButton("Fermer",null).show();individualRequest("",result);
+  new android.app.AlertDialog.Builder(this).setTitle("Compte individuel — bêta 6D96").setView(scroll).setPositiveButton("Fermer",null).show();individualRequest("",result);
  }
 
  private void testValidation38(android.widget.Button button,android.widget.TextView result){
