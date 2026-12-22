@@ -250,14 +250,11 @@ public class MainActivity extends Activity {
   android.widget.TextView result=new android.widget.TextView(this);panel.addView(result);
   register.setOnClickListener(v->{String code=invitation.getText().toString().trim();if(!validBetaToken(code)){result.setText("Invitation invalide : 44 caractères requis.");return;}individualRequest(code,result);});
   status.setOnClickListener(v->individualRequest("",result));
-  android.widget.EditText question=new android.widget.EditText(this);question.setHint("Question astrologique, sans données personnelles");question.setMinLines(2);panel.addView(question);
-  android.widget.CheckBox deep=new android.widget.CheckBox(this);deep.setText("Analyse approfondie");panel.addView(deep);
-  android.widget.Button analyse=new android.widget.Button(this);analyse.setText("Analyser avec mon compte");panel.addView(analyse);
-  android.widget.TextView answer=new android.widget.TextView(this);answer.setTextIsSelectable(true);panel.addView(answer);
-  analyse.setOnClickListener(v->{String q=question.getText().toString().trim();if(q.isEmpty()){answer.setText("Saisissez une question.");return;}if(q.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>8000){answer.setText("Question trop longue (8000 octets maximum).");return;}new android.app.AlertDialog.Builder(this).setMessage("Votre question sera envoyée à le service IA puis à IA. Un droit disponible sera consommé si le serveur accepte la demande. Continuer ?").setNegativeButton("Annuler",null).setPositiveButton("Continuer",(d,w)->individualAnalyse(q,deep.isChecked(),answer,result)).show();});
+  android.widget.TextView guidance=new android.widget.TextView(this);guidance.setText("Pour une analyse personnalisée, utilisez le conseiller avec votre thème natal calculé. Votre quota et vos crédits restent les mêmes.");panel.addView(guidance);
+  android.widget.Button analyse=new android.widget.Button(this);analyse.setText("Ouvrir mon conseiller astrologique");panel.addView(analyse);
   android.widget.Button pubTest=new android.widget.Button(this);pubTest.setText("Regarder une publicité de test");panel.addView(pubTest);
   android.widget.TextView pubResult=new android.widget.TextView(this);panel.addView(pubResult);
-  pubTest.setOnClickListener(v->testPub6D24(pubTest,pubResult));
+  pubTest.setOnClickListener(v->testPub6D24(pubTest,pubResult,result));
   android.widget.Button commercial=new android.widget.Button(this);commercial.setText("Tester le serveur commercial 6D52A");panel.addView(commercial);
   android.widget.TextView commercialResult=new android.widget.TextView(this);panel.addView(commercialResult);
   commercial.setOnClickListener(v->commercialStatus6D37(commercial,commercialResult));
@@ -267,7 +264,12 @@ public class MainActivity extends Activity {
   android.widget.Button validationStatus=new android.widget.Button(this);validationStatus.setText("Actualiser le compteur de validation");panel.addView(validationStatus);
   validationStatus.setOnClickListener(v->validationStatus38(validationStatus,validationResult));
   android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(panel);
-  new android.app.AlertDialog.Builder(this).setTitle("Compte individuel — bêta 6D96").setView(scroll).setPositiveButton("Fermer",null).show();individualRequest("",result);
+  android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Compte individuel — bêta 6D110").setView(scroll).setPositiveButton("Fermer",null).show();
+  android.widget.Button recovery=new android.widget.Button(this);recovery.setText("Activation / récupération");panel.addView(recovery,0);recovery.setVisibility(android.view.View.GONE);
+  result.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence t,int start,int count,int after){} public void onTextChanged(CharSequence t,int start,int before,int count){if(t.toString().startsWith("Compte individuel actif :")){info.setVisibility(android.view.View.GONE);invitation.setVisibility(android.view.View.GONE);register.setVisibility(android.view.View.GONE);status.setText("Actualiser mon compte");recovery.setVisibility(android.view.View.VISIBLE);}}public void afterTextChanged(android.text.Editable e){}});
+  recovery.setOnClickListener(v->{info.setVisibility(android.view.View.VISIBLE);invitation.setVisibility(android.view.View.VISIBLE);register.setVisibility(android.view.View.VISIBLE);status.setText("Retrouver mon compte");});
+  analyse.setOnClickListener(v->{dialog.dismiss();web.evaluateJavascript("document.querySelector('nav button[data-tab=advisor]').click()",null);});
+  individualRequest("",result);
  }
 
  private void testValidation38(android.widget.Button button,android.widget.TextView result){
@@ -313,7 +315,7 @@ public class MainActivity extends Activity {
    else msg="HTTP "+r.optInt("http_status")+" : "+r.optString("error","Réponse inattendue");
   }catch(Exception e){msg="Validation indisponible.";}final String m=msg;runOnUiThread(()->{if(!isDestroyed()){button.setEnabled(true);result.setText(m);}});}).start();
  }
- private void testPub6D24(android.widget.Button button,android.widget.TextView result){
+ private void testPub6D24(android.widget.Button button,android.widget.TextView result,android.widget.TextView accountStatus){
   if(!BuildConfig.DEBUG||isDestroyed()||isFinishing()||rewardPreparing||rewardShowing)return;
   if(!adsStarted||consent==null||!consent.canRequestAds()){result.setText("SDK ou consentement indisponible.");return;}
   AdRequest request=new AdRequest.Builder().build();
@@ -337,7 +339,7 @@ public class MainActivity extends Activity {
        rewardShowing=true;rewardPreparing=false;final boolean[] earned={false};
        ad.setServerSideVerificationOptions(new ServerSideVerificationOptions.Builder().setUserId(uid).setCustomData(nonce).build());
        ad.setFullScreenContentCallback(new FullScreenContentCallback(){
-        @Override public void onAdDismissedFullScreenContent(){rewardShowing=false;finishPub24(button,result,earned[0]?"Récompense locale reçue. Retour signé Google à vérifier sur notre serveur. Aucun crédit attribué.":"Annonce fermée. Aucune récompense locale reçue.");}
+        @Override public void onAdDismissedFullScreenContent(){rewardShowing=false;finishPub24(button,result,earned[0]?"Récompense locale reçue. Vérification automatique du solde serveur en cours.":"Annonce fermée. Aucune récompense locale reçue.");if(earned[0]){android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());for(long delay:new long[]{3000,12000,30000,60000})handler.postDelayed(()->{if(!isDestroyed()&&!isFinishing()&&accountStatus.isAttachedToWindow()&&!individualBusy)individualRequest("",accountStatus);},delay);}}
         @Override public void onAdFailedToShowFullScreenContent(AdError e){rewardShowing=false;finishPub24(button,result,"Affichage impossible.");}
        });
        ad.show(MainActivity.this,item->{earned[0]=true;result.setText("Récompense locale reçue. Validation serveur en attente.");});
