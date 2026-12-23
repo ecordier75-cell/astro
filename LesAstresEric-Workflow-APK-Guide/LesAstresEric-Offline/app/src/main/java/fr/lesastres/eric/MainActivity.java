@@ -530,6 +530,8 @@ public class MainActivity extends Activity {
   return gen.generateKey();
  }
  public class Bridge {
+  @JavascriptInterface public void copyForecast(String text){if(text==null||text.length()>2000000)return;runOnUiThread(()->{android.content.ClipboardManager cm=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);cm.setPrimaryClip(android.content.ClipData.newPlainText("Prévisions",text));});}
+  @JavascriptInterface public void shareForecast(String text){if(text==null||text.length()>400000)return;runOnUiThread(()->{android.content.Intent intent=new android.content.Intent(android.content.Intent.ACTION_SEND);intent.setType("text/plain");intent.putExtra(android.content.Intent.EXTRA_TEXT,text);startActivity(android.content.Intent.createChooser(intent,"Partager les prévisions"));});}
   @JavascriptInterface public void openIndividual(){runOnUiThread(()->individualDialog());}
   @JavascriptInterface public void refreshIndividual(){runOnUiThread(()->{individualRequest("",null);refreshIndividualPub();});}
   @JavascriptInterface public void simulateRewardFlow(){runOnUiThread(()->{
