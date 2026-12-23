@@ -210,18 +210,19 @@ public class MainActivity extends Activity {
  }
  private org.json.JSONObject individualCall(String secret,String invitation) throws Exception {return individualHttp(secret,invitation,"status","",false);}
  private void individualMessage(String message){if(web!=null&&!isDestroyed())web.evaluateJavascript("(function(){var e=document.getElementById('individualStatus');if(e)e.textContent="+org.json.JSONObject.quote(message)+";})()",null);}
+ private android.widget.TextView accountDebugStatus;
  private void individualRequest(String invite,android.widget.TextView result){
   if(individualBusy||isDestroyed())return;individualBusy=true;if(result!=null)result.setText("Connexion en cours…");
-  new Thread(()->{String msg;try{
+  new Thread(()->{String msg;String publicMsg=null;try{
    String secret=deviceSecret(!invite.isEmpty());
    if(secret.isEmpty())msg="Compte individuel non activé — invitation requise une seule fois.";
    else {
     org.json.JSONObject r=individualCall(secret,invite);org.json.JSONObject a=r.optJSONObject("compte");
-    if(r.optInt("http_status")==200 && a!=null && a.optInt("active")==1){msg="Compte individuel actif : "+a.optString("id")+"\nQuota individuel : "+(r.optBoolean("gratuit_disponible")?"disponible":"utilisé")+" • Solde : "+a.optInt("balance")+(r.has("reservations_incertaines")?"\nCrédit pilote : "+(r.optBoolean("credit_pilote_disponible")?"disponible":"indisponible")+"\nCrédit publicitaire de test : "+(r.optInt("credits_test_6d25_disponibles",r.optBoolean("credit_test_6d25_disponible")?1:0)+" disponible(s)")+"\nCrédits commerciaux disponibles : "+(r.has("credits_commerciaux_disponibles")?String.valueOf(r.optInt("credits_commerciaux_disponibles")):"non renseignés")+"\nCrédit de validation disponible : "+(r.has("credit_validation_disponible")?String.valueOf(r.optInt("credit_validation_disponible")):"non renseigné")+"\nMonétisation réelle : "+(r.optBoolean("credits_reels_actifs")?"active côté serveur":"désactivée")+"\nRéservations incertaines : "+r.optInt("reservations_incertaines"):"")+"\n"+(r.optBoolean("analyse_active")?"Analyses individuelles activées.":"Activation enregistrée. Retrouvez votre compte pour actualiser les analyses.");}
+    if(r.optInt("http_status")==200 && a!=null && a.optInt("active")==1){publicMsg="Compte actif\nAnalyse gratuite quotidienne : "+(r.optBoolean("gratuit_disponible")?"disponible":"déjà utilisée")+"\nAnalyses supplémentaires : "+(r.has("credits_commerciaux_disponibles")?String.valueOf(r.optInt("credits_commerciaux_disponibles")):"à vérifier")+"\n"+(r.optBoolean("analyse_active")?"Conseiller en ligne disponible.":"Conseiller en ligne indisponible.");msg="Compte individuel actif : "+a.optString("id")+"\nQuota individuel : "+(r.optBoolean("gratuit_disponible")?"disponible":"utilisé")+" • Solde : "+a.optInt("balance")+(r.has("reservations_incertaines")?"\nCrédit pilote : "+(r.optBoolean("credit_pilote_disponible")?"disponible":"indisponible")+"\nCrédit publicitaire de test : "+(r.optInt("credits_test_6d25_disponibles",r.optBoolean("credit_test_6d25_disponible")?1:0)+" disponible(s)")+"\nCrédits commerciaux disponibles : "+(r.has("credits_commerciaux_disponibles")?String.valueOf(r.optInt("credits_commerciaux_disponibles")):"non renseignés")+"\nCrédit de validation disponible : "+(r.has("credit_validation_disponible")?String.valueOf(r.optInt("credit_validation_disponible")):"non renseigné")+"\nMonétisation réelle : "+(r.optBoolean("credits_reels_actifs")?"active côté serveur":"désactivée")+"\nRéservations incertaines : "+r.optInt("reservations_incertaines"):"")+"\n"+(r.optBoolean("analyse_active")?"Analyses individuelles activées.":"Activation enregistrée. Retrouvez votre compte pour actualiser les analyses.");}
     else msg="Compte individuel : "+r.optString("error","Réponse serveur invalide")+" (HTTP "+r.optInt("http_status")+")";
    }
   }catch(Exception e){msg="Compte individuel : connexion ou stockage chiffré indisponible. Réessayez sans effacer les données.";}
-  final String m=msg;runOnUiThread(()->{individualBusy=false;if(!isDestroyed()){individualMessage(m);if(result!=null)result.setText(m);refreshIndividualPub();}});
+  final String m=msg;final String pm=publicMsg!=null?publicMsg:(msg.startsWith("Compte individuel non activé")?"Compte non activé. Utilisez votre invitation.":"Compte indisponible. Réessayez sans effacer vos données.");runOnUiThread(()->{individualBusy=false;if(!isDestroyed()){individualMessage(pm);if(result!=null)result.setText(pm);if(BuildConfig.DEBUG&&accountDebugStatus!=null&&accountDebugStatus.isAttachedToWindow())accountDebugStatus.setText(m);refreshIndividualPub();}});
   }).start();
  }
  private static final String COMMERCIAL_REWARD_UNIT = "ca-app-pub-6133833109928352/3193439153"; // Loaded only by the debug validation flow on a recognized test device.
@@ -241,8 +242,11 @@ public class MainActivity extends Activity {
   runOnUiThread(()->{if(!isDestroyed()){button.setEnabled(true);result.setText(m);}});
   }).start();
  }
+ private void accountStyle(android.widget.Button b,boolean primary){
+  b.setAllCaps(false);b.setTextColor(primary?0xff142237:0xffe5c27c);android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(primary?0xffd6b574:0xff20364b);bg.setCornerRadius(16);bg.setStroke(2,0xffd6b574);b.setBackground(bg);b.setPadding(16,16,16,16);android.widget.LinearLayout.LayoutParams lp=new android.widget.LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,8,0,8);b.setLayoutParams(lp);
+ }
  private void individualDialog(){
-  android.widget.LinearLayout panel=new android.widget.LinearLayout(this);panel.setOrientation(1);panel.setPadding(24,16,24,16);
+  android.widget.LinearLayout panel=new android.widget.LinearLayout(this);panel.setOrientation(1);panel.setPadding(24,16,24,16);panel.setBackgroundColor(0xff101e30);
   android.widget.TextView info=new android.widget.TextView(this);info.setText("Activation unique sur invitation. Votre identifiant est généré et enregistré automatiquement. Les analyses IA utilisent ce compte individuel.");panel.addView(info);
   android.widget.EditText invitation=new android.widget.EditText(this);invitation.setSingleLine(true);invitation.setHint("Code d’invitation (44 caractères)");invitation.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);invitation.setTransformationMethod(android.text.method.PasswordTransformationMethod.getInstance());panel.addView(invitation);
   android.widget.Button register=new android.widget.Button(this);register.setText("Activer mon compte");panel.addView(register);
@@ -252,23 +256,29 @@ public class MainActivity extends Activity {
   status.setOnClickListener(v->individualRequest("",result));
   android.widget.TextView guidance=new android.widget.TextView(this);guidance.setText("Pour une analyse personnalisée, utilisez le conseiller avec votre thème natal calculé. Votre quota et vos crédits restent les mêmes.");panel.addView(guidance);
   android.widget.Button analyse=new android.widget.Button(this);analyse.setText("Ouvrir mon conseiller astrologique");panel.addView(analyse);
-  android.widget.Button pubTest=new android.widget.Button(this);pubTest.setText("Regarder une publicité de test");panel.addView(pubTest);
-  android.widget.TextView pubResult=new android.widget.TextView(this);panel.addView(pubResult);
+  android.widget.Button obtain=new android.widget.Button(this);obtain.setText("Obtenir une analyse supplémentaire — bientôt disponible");obtain.setEnabled(false);panel.addView(obtain);
+  android.widget.Button debugToggle=new android.widget.Button(this);debugToggle.setText("Espace de test");if(BuildConfig.DEBUG)panel.addView(debugToggle);
+  android.widget.LinearLayout debugPanel=new android.widget.LinearLayout(this);debugPanel.setOrientation(1);debugPanel.setVisibility(android.view.View.GONE);if(BuildConfig.DEBUG)panel.addView(debugPanel);
+  accountDebugStatus=new android.widget.TextView(this);debugPanel.addView(accountDebugStatus);debugToggle.setOnClickListener(v->debugPanel.setVisibility(debugPanel.getVisibility()==android.view.View.VISIBLE?android.view.View.GONE:android.view.View.VISIBLE));
+  android.widget.Button pubTest=new android.widget.Button(this);pubTest.setText("Regarder une publicité de test");debugPanel.addView(pubTest);
+  android.widget.TextView pubResult=new android.widget.TextView(this);debugPanel.addView(pubResult);
   pubTest.setOnClickListener(v->testPub6D24(pubTest,pubResult,result));
-  android.widget.Button commercial=new android.widget.Button(this);commercial.setText("Tester le serveur commercial 6D52A");panel.addView(commercial);
-  android.widget.TextView commercialResult=new android.widget.TextView(this);panel.addView(commercialResult);
+  android.widget.Button commercial=new android.widget.Button(this);commercial.setText("Tester le serveur commercial 6D52A");debugPanel.addView(commercial);
+  android.widget.TextView commercialResult=new android.widget.TextView(this);debugPanel.addView(commercialResult);
   commercial.setOnClickListener(v->commercialStatus6D37(commercial,commercialResult));
-  android.widget.Button validation=new android.widget.Button(this);validation.setText("Tester le circuit commercial (annonce test)");panel.addView(validation);
-  android.widget.TextView validationResult=new android.widget.TextView(this);panel.addView(validationResult);
+  android.widget.Button validation=new android.widget.Button(this);validation.setText("Tester le circuit commercial (annonce test)");debugPanel.addView(validation);
+  android.widget.TextView validationResult=new android.widget.TextView(this);debugPanel.addView(validationResult);
   validation.setOnClickListener(v->testValidation38(validation,validationResult));
-  android.widget.Button validationStatus=new android.widget.Button(this);validationStatus.setText("Actualiser le compteur de validation");panel.addView(validationStatus);
+  android.widget.Button validationStatus=new android.widget.Button(this);validationStatus.setText("Actualiser le compteur de validation");debugPanel.addView(validationStatus);
   validationStatus.setOnClickListener(v->validationStatus38(validationStatus,validationResult));
   android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(panel);
-  android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Compte individuel — bêta 6D174").setView(scroll).setPositiveButton("Fermer",null).show();
+  android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Mon compte — Les Astres d’Éric").setView(scroll).setPositiveButton("Fermer",null).show();
   android.widget.Button recovery=new android.widget.Button(this);recovery.setText("Activation / récupération");panel.addView(recovery,0);recovery.setVisibility(android.view.View.GONE);
-  result.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence t,int start,int count,int after){} public void onTextChanged(CharSequence t,int start,int before,int count){if(t.toString().startsWith("Compte individuel actif :")){info.setVisibility(android.view.View.GONE);invitation.setVisibility(android.view.View.GONE);register.setVisibility(android.view.View.GONE);status.setText("Actualiser mon compte");recovery.setVisibility(android.view.View.VISIBLE);}}public void afterTextChanged(android.text.Editable e){}});
+  result.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence t,int start,int count,int after){} public void onTextChanged(CharSequence t,int start,int before,int count){if(t.toString().startsWith("Compte actif")){info.setVisibility(android.view.View.GONE);invitation.setVisibility(android.view.View.GONE);register.setVisibility(android.view.View.GONE);status.setText("Actualiser mon compte");recovery.setVisibility(android.view.View.VISIBLE);}}public void afterTextChanged(android.text.Editable e){}});
   recovery.setOnClickListener(v->{info.setVisibility(android.view.View.VISIBLE);invitation.setVisibility(android.view.View.VISIBLE);register.setVisibility(android.view.View.VISIBLE);status.setText("Retrouver mon compte");});
   analyse.setOnClickListener(v->{dialog.dismiss();web.evaluateJavascript("document.querySelector('nav button[data-tab=advisor]').click()",null);});
+  for(android.widget.LinearLayout group:new android.widget.LinearLayout[]{panel,debugPanel}){for(int i=0;i<group.getChildCount();i++){android.view.View child=group.getChildAt(i);if(child instanceof android.widget.Button)accountStyle((android.widget.Button)child,child==analyse);else if(child instanceof android.widget.TextView){((android.widget.TextView)child).setTextColor(0xffe4e9ef);if(child instanceof android.widget.EditText)((android.widget.EditText)child).setHintTextColor(0xffaab8ca);}}}
+  dialog.setOnDismissListener(d->accountDebugStatus=null);
   individualRequest("",result);
  }
 
