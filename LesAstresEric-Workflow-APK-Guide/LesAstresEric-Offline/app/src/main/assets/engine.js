@@ -1,6 +1,4 @@
-/* Offline approximate planetary ephemeris. Educational, NOT Swiss Ephemeris.
-   Orbital elements based on the classical low-precision analytical approach;
-   intended for 1900–2100. Do not claim arcminute accuracy. */
+/* Astronomy Engine planetary positions; existing house and sidereal algorithms retained. Intended for 1900–2100. */
 const Astro=(()=>{
 const RAD=Math.PI/180, DEG=180/Math.PI, norm=x=>(x%360+360)%360;
 const sin=x=>Math.sin(x*RAD), cos=x=>Math.cos(x*RAD), atan2=(y,x)=>norm(Math.atan2(y,x)*DEG);
@@ -56,7 +54,17 @@ function giantPerturbation(d,name){
  if(name==='Saturne')return .812*sin(2*mj-5*ms-67.6)-.229*cos(2*mj-4*ms-2)+.119*sin(mj-2*ms-3)+.046*sin(2*mj-6*ms-69)+.014*sin(mj-3*ms+32);
  return 0;
 }
-function positions(j){let d=j-2451543.5,sun=orbit(d,'Soleil'),res={Soleil:norm(sun.lon),Lune:moon(d,sun)};for(let name of PLANETS.slice(2)){let p=name==='Pluton'?plutoOrbit(d):orbit(d,name);let correction=giantPerturbation(d,name);if(correction){let angle=correction*RAD,x=p.x,y=p.y;p={...p,x:x*Math.cos(angle)-y*Math.sin(angle),y:x*Math.sin(angle)+y*Math.cos(angle)}}let lon=atan2(p.y+sun.r*sin(sun.lon),p.x+sun.r*cos(sun.lon));res[name]=lon;}return res}
+// Geocentric apparent ecliptic longitudes of date, Astronomy Engine (MIT).
+const positionCache=new Map();
+function positions(j){
+ if(positionCache.has(j))return {...positionCache.get(j)};
+ const t=new Astronomy.AstroTime(j-2451545.0);
+ const res={Soleil:norm(Astronomy.SunPosition(t).elon),Lune:norm(Astronomy.EclipticGeoMoon(t).lon)};
+ const bodies=['Mercury','Venus','Mars','Jupiter','Saturn','Uranus','Neptune','Pluto'];
+ for(let i=0;i<bodies.length;i++)res[PLANETS[i+2]]=norm(Astronomy.Ecliptic(Astronomy.GeoVector(bodies[i],t,true)).elon);
+ if(positionCache.size>=8192)positionCache.delete(positionCache.keys().next().value);
+ positionCache.set(j,res);return {...res};
+}
 function obliquity(j){return 23.4393-3.563e-7*(j-2451543.5)}
 function raDec(lon,eps){let x=cos(lon),y=sin(lon)*cos(eps),z=sin(lon)*sin(eps);return {ra:atan2(y,x),dec:Math.asin(z)*DEG}}
 function lst(j,longitude){let T=(j-2451545)/36525;return norm(280.46061837+360.98564736629*(j-2451545)+.000387933*T*T-T*T*T/38710000+longitude)}
