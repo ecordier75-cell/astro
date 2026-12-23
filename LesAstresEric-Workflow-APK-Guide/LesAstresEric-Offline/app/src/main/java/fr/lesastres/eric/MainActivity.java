@@ -264,7 +264,7 @@ public class MainActivity extends Activity {
   android.widget.Button validationStatus=new android.widget.Button(this);validationStatus.setText("Actualiser le compteur de validation");panel.addView(validationStatus);
   validationStatus.setOnClickListener(v->validationStatus38(validationStatus,validationResult));
   android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(panel);
-  android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Compte individuel — bêta 6D110").setView(scroll).setPositiveButton("Fermer",null).show();
+  android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Compte individuel — bêta 6D174").setView(scroll).setPositiveButton("Fermer",null).show();
   android.widget.Button recovery=new android.widget.Button(this);recovery.setText("Activation / récupération");panel.addView(recovery,0);recovery.setVisibility(android.view.View.GONE);
   result.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence t,int start,int count,int after){} public void onTextChanged(CharSequence t,int start,int before,int count){if(t.toString().startsWith("Compte individuel actif :")){info.setVisibility(android.view.View.GONE);invitation.setVisibility(android.view.View.GONE);register.setVisibility(android.view.View.GONE);status.setText("Actualiser mon compte");recovery.setVisibility(android.view.View.VISIBLE);}}public void afterTextChanged(android.text.Editable e){}});
   recovery.setOnClickListener(v->{info.setVisibility(android.view.View.VISIBLE);invitation.setVisibility(android.view.View.VISIBLE);register.setVisibility(android.view.View.VISIBLE);status.setText("Retrouver mon compte");});
