@@ -1,6 +1,6 @@
 plugins { id 'com.android.application' }
 
-def astresVersionCode = Integer.parseInt(System.getenv('ASTRES_VERSION_CODE') ?: '101')
+def astresVersionCode = Integer.parseInt(System.getenv('ASTRES_VERSION_CODE') ?: '102')
 android {
  namespace 'fr.lesastres.eric'
  compileSdk 35
@@ -9,7 +9,7 @@ android {
   minSdk 26
   targetSdk 35
   versionCode = astresVersionCode
-  versionName '3.2-beta6D198'
+  versionName '3.2-beta6D211'
  }
  buildFeatures { buildConfig true }
  signingConfigs {
