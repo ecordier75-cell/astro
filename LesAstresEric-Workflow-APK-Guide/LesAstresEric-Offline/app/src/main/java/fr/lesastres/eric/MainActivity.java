@@ -530,6 +530,10 @@ public class MainActivity extends Activity {
   return gen.generateKey();
  }
  public class Bridge {
+  @JavascriptInterface public String loadCycleCache(){try{return getSharedPreferences("cycle_cache_private",MODE_PRIVATE).getString("last","");}catch(Exception e){return "";}}
+  @JavascriptInterface public boolean saveCycleCache(String value){if(value==null||value.length()>2000000)return false;try{org.json.JSONObject obj=new org.json.JSONObject(value);if(!obj.has("key")||!obj.has("data"))return false;return getSharedPreferences("cycle_cache_private",MODE_PRIVATE).edit().putString("last",value).commit();}catch(Exception e){return false;}}
+  @JavascriptInterface public boolean clearCycleCache(){try{return getSharedPreferences("cycle_cache_private",MODE_PRIVATE).edit().remove("last").commit();}catch(Exception e){return false;}}
+
   @JavascriptInterface public void copyForecast(String text){if(text==null||text.length()>2000000)return;runOnUiThread(()->{android.content.ClipboardManager cm=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);cm.setPrimaryClip(android.content.ClipData.newPlainText("Prévisions",text));});}
   @JavascriptInterface public void shareForecast(String text){if(text==null||text.length()>400000)return;runOnUiThread(()->{android.content.Intent intent=new android.content.Intent(android.content.Intent.ACTION_SEND);intent.setType("text/plain");intent.putExtra(android.content.Intent.EXTRA_TEXT,text);startActivity(android.content.Intent.createChooser(intent,"Partager les prévisions"));});}
   @JavascriptInterface public void openIndividual(){runOnUiThread(()->individualDialog());}
