@@ -9,7 +9,7 @@ android {
   minSdk 26
   targetSdk 35
   versionCode = astresVersionCode
-  versionName '3.2-beta6D322'
+  versionName '3.2-beta6D325'
  }
  buildFeatures { buildConfig true }
  signingConfigs {
