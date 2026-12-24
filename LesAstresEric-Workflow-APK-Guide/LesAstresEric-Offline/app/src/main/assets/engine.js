@@ -5,6 +5,7 @@ const sin=x=>Math.sin(x*RAD), cos=x=>Math.cos(x*RAD), atan2=(y,x)=>norm(Math.ata
 const SIGNES=['Bélier','Taureau','Gémeaux','Cancer','Lion','Vierge','Balance','Scorpion','Sagittaire','Capricorne','Verseau','Poissons'];
 const PLANETS=['Soleil','Lune','Mercure','Vénus','Mars','Jupiter','Saturne','Uranus','Neptune','Pluton'];
 // Pluton utilise une série analytique de faible précision ; ce moteur n’est pas certifié.
+function ayanamsa(j){const t=(j-2451545)/36525;return 23.857092351712+t*(1.396887957406+t*(0.000307091123+t*0.000000003029));}
 function jd(date){return date.getTime()/86400000+2440587.5}
 function elements(d,name){const data={
 'Soleil':[[0,0],[0,0],[282.9404,4.70935e-5],[1,0],[.016709,-1.151e-9],[356.0470,.9856002585]],
@@ -126,8 +127,8 @@ if(input.lat===null||input.lat===undefined||input.lat===''||input.lon===null||in
 if(!['placidus','egales','signes-entiers'].includes(input.houses))throw Error('Maisons inconnues.');
 if(!['tropical','sideral'].includes(input.zodiac))throw Error('Zodiaque inconnu.');
 let offset=input.zone?historicalOffset(input.date,time,input.zone):input.offset;
-let dt=new Date(input.date+'T'+time+':00'+offset);if(!Number.isFinite(dt.getTime()))throw Error('Date ou heure incorrecte.');let j=jd(dt),pos=positions(j),h=input.time?houses(j,Number(input.lat),Number(input.lon),input.houses):null;let ay=24.042+0.01397*(dt.getUTCFullYear()-2000);if(input.zodiac==='sideral') {Object.keys(pos).forEach(k=>pos[k]=norm(pos[k]-ay));if(h){h.asc=norm(h.asc-ay);h.mc=norm(h.mc-ay);h.cusps=h.cusps.map(x=>norm(x-ay))}}
-let planets={};for(let [name,longitude] of Object.entries(pos))planets[name]={longitude,signe:SIGNES[Math.floor(longitude/30)],degre:longitude%30,maison:h?houseOf(longitude,h.cusps):null};return {name:input.name||'Consultant',date:input.date,time:input.time||null,place:input.place||'Coordonnées fournies',planets,ascendant:h?{longitude:h.asc,signe:SIGNES[Math.floor(h.asc/30)]}:null,mc:h?.mc,houses:h?.cusps.map((longitude,i)=>({number:i+1,longitude}))||[],zodiac:input.zodiac,houses_system:input.houses,jd:j}}
+let dt=new Date(input.date+'T'+time+':00'+offset);if(!Number.isFinite(dt.getTime()))throw Error('Date ou heure incorrecte.');let j=jd(dt),pos=positions(j),h=input.time?houses(j,Number(input.lat),Number(input.lon),input.houses):null;let ay=ayanamsa(j);if(input.zodiac==='sideral') {Object.keys(pos).forEach(k=>pos[k]=norm(pos[k]-ay));if(h){h.asc=norm(h.asc-ay);h.mc=norm(h.mc-ay);h.cusps=input.houses==='signes-entiers'?Array.from({length:12},(_,i)=>norm(Math.floor(h.asc/30)*30+i*30)):h.cusps.map(x=>norm(x-ay))}}
+let planets={};for(let [name,longitude] of Object.entries(pos))planets[name]={longitude,signe:SIGNES[Math.floor(longitude/30)],degre:longitude%30,maison:h?houseOf(longitude,h.cusps):null};return {name:input.name||'Consultant',date:input.date,time:input.time||null,place:input.place||'Coordonnées fournies',planets,ascendant:h?{longitude:h.asc,signe:SIGNES[Math.floor(h.asc/30)]}:null,mc:h?.mc,houses:h?.cusps.map((longitude,i)=>({number:i+1,longitude}))||[],zodiac:input.zodiac,ayanamsa:input.zodiac==='sideral'?ay:null,houses_system:input.houses,jd:j}}
 const TYPES=[['Conjonction',0,8],['Sextile',60,5],['Carré',90,6],['Trigone',120,6],['Opposition',180,8]];
 function aspects(a,b,cross=false){let out=[];for(let [n,p] of Object.entries(a)){for(let [m,q] of Object.entries(b)){if(!cross&&PLANETS.indexOf(m)<=PLANETS.indexOf(n))continue;let diff=Math.abs(angleDiff(p.longitude,q.longitude));for(let [type,angle,orb] of TYPES){if(Math.abs(diff-angle)<=orb){out.push({a:n,b:m,type,orbe:Math.abs(diff-angle)});break}}}}return out.sort((x,y)=>x.orbe-y.orbe)}
-return {chart,aspects,positions,positionsSlow,jd,houses,norm,historicalOffset};})();
+return {chart,aspects,positions,positionsSlow,jd,houses,norm,historicalOffset,ayanamsa};})();
