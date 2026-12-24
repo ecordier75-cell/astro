@@ -65,6 +65,7 @@ function positions(j){
  if(positionCache.size>=8192)positionCache.delete(positionCache.keys().next().value);
  positionCache.set(j,res);return {...res};
 }
+function positionsSlow(j){const t=new Astronomy.AstroTime(j-2451545.0),res={};for(const [n,b] of [['Jupiter','Jupiter'],['Saturne','Saturn'],['Uranus','Uranus'],['Neptune','Neptune'],['Pluton','Pluto']])res[n]=norm(Astronomy.Ecliptic(Astronomy.GeoVector(b,t,true)).elon);return res;}
 function obliquity(j){return 23.4393-3.563e-7*(j-2451543.5)}
 function raDec(lon,eps){let x=cos(lon),y=sin(lon)*cos(eps),z=sin(lon)*sin(eps);return {ra:atan2(y,x),dec:Math.asin(z)*DEG}}
 function lst(j,longitude){let T=(j-2451545)/36525;return norm(280.46061837+360.98564736629*(j-2451545)+.000387933*T*T-T*T*T/38710000+longitude)}
@@ -129,4 +130,4 @@ let dt=new Date(input.date+'T'+time+':00'+offset);if(!Number.isFinite(dt.getTime
 let planets={};for(let [name,longitude] of Object.entries(pos))planets[name]={longitude,signe:SIGNES[Math.floor(longitude/30)],degre:longitude%30,maison:h?houseOf(longitude,h.cusps):null};return {name:input.name||'Consultant',date:input.date,time:input.time||null,place:input.place||'Coordonnées fournies',planets,ascendant:h?{longitude:h.asc,signe:SIGNES[Math.floor(h.asc/30)]}:null,mc:h?.mc,houses:h?.cusps.map((longitude,i)=>({number:i+1,longitude}))||[],zodiac:input.zodiac,houses_system:input.houses,jd:j}}
 const TYPES=[['Conjonction',0,8],['Sextile',60,5],['Carré',90,6],['Trigone',120,6],['Opposition',180,8]];
 function aspects(a,b,cross=false){let out=[];for(let [n,p] of Object.entries(a)){for(let [m,q] of Object.entries(b)){if(!cross&&PLANETS.indexOf(m)<=PLANETS.indexOf(n))continue;let diff=Math.abs(angleDiff(p.longitude,q.longitude));for(let [type,angle,orb] of TYPES){if(Math.abs(diff-angle)<=orb){out.push({a:n,b:m,type,orbe:Math.abs(diff-angle)});break}}}}return out.sort((x,y)=>x.orbe-y.orbe)}
-return {chart,aspects,positions,jd,houses,norm,historicalOffset};})();
+return {chart,aspects,positions,positionsSlow,jd,houses,norm,historicalOffset};})();
