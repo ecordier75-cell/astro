@@ -18,9 +18,9 @@ for c in data:
     # No arbitrary offset is assigned: user must choose timezone for overseas.
     zone='Europe/Paris' if not code.startswith(('97','98')) and code[:2] not in ('2A','2B') else ('Europe/Paris' if code[:2] in ('2A','2B') else '')
     name=c['nom']
-    cp=c.get('codesPostaux') or []
-    label=f'{name} ({code})'+(f' — {cp[0]}' if cp else '')
-    rows.append([label,round(lat,6),round(lon,6),zone])
+    cp=sorted({str(v) for v in (c.get('codesPostaux') or []) if str(v).isdigit() and len(str(v))==5})
+    label=f'{name} ({code})'+(' — '+', '.join(cp) if cp else '')
+    rows.append([label,round(lat,6),round(lon,6),zone,cp])
 assert len(rows)>30000, 'Coordonnées insuffisantes : compilation interrompue'
 path = Path(__file__).resolve().parents[1] / 'LesAstresEric-Workflow-APK-Guide' / 'LesAstresEric-Offline' / 'app' / 'src' / 'main' / 'assets' / 'communes-france.js'
 path.write_text('window.COMMUNES_FRANCE='+json.dumps(rows,ensure_ascii=False,separators=(',',':'))+';\n',encoding='utf8')
