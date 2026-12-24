@@ -44,8 +44,21 @@ function addCityClear(place,clearFields){
 function installCityMenu(place,list){
  place.removeAttribute('list');place.setAttribute('autocomplete','off');
  const menu=document.createElement('div');menu.className='city-menu';menu.hidden=true;menu.id=list.id+'Menu';menu.setAttribute('role','group');menu.setAttribute('aria-label','Villes proposées');place.setAttribute('aria-controls',menu.id);list.replaceWith(menu);
- const close=()=>{menu.hidden=true;};
- function suggest(){const term=normalizeCity(place.value);menu.replaceChildren();if(term.length<2){close();return;}const candidates=searchCities(term);for(const c of candidates){const b=document.createElement('button');b.type='button';b.textContent=cityLabel(c[0]);if(normalizeCity(b.textContent)===term)b.setAttribute('aria-current','true');b.addEventListener('pointerdown',e=>e.preventDefault());b.addEventListener('click',()=>{place.value=cityLabel(c[0]);place.selectedCity=c;close();place.dispatchEvent(new Event('change',{bubbles:true}));place.blur();});menu.append(b);}menu.hidden=!candidates.length;}
+ let revealTimer=0;
+ const close=()=>{menu.hidden=true;clearTimeout(revealTimer);};
+ function reveal(){
+  if(menu.hidden||!menu.isConnected||document.activeElement!==place)return;
+  const vv=window.visualViewport, height=vv?vv.height:window.innerHeight, top=vv?vv.offsetTop:0;
+  menu.style.maxHeight=Math.max(64,Math.min(220,Math.floor(height*.42)))+'px';
+  const r=menu.getBoundingClientRect(), field=place.getBoundingClientRect();
+  const bottom=top+height-12;
+  if(r.bottom>bottom){const delta=Math.min(r.bottom-bottom,Math.max(0,field.top-top-8));if(delta>0)window.scrollBy(0,delta);}
+  if(menu.getBoundingClientRect().top>=bottom-40)menu.scrollIntoView({block:'end',behavior:'instant'});
+ }
+ function scheduleReveal(){requestAnimationFrame(reveal);clearTimeout(revealTimer);revealTimer=setTimeout(reveal,350);}
+ const onResize=()=>{if(menu.isConnected)scheduleReveal();else {window.removeEventListener('resize',onResize);window.visualViewport?.removeEventListener('resize',onResize);}};
+ window.addEventListener('resize',onResize);window.visualViewport?.addEventListener('resize',onResize);
+ function suggest(){const term=normalizeCity(place.value);menu.replaceChildren();if(term.length<2){close();return;}const candidates=searchCities(term);for(const c of candidates){const b=document.createElement('button');b.type='button';b.textContent=cityLabel(c[0]);if(normalizeCity(b.textContent)===term)b.setAttribute('aria-current','true');b.addEventListener('pointerdown',e=>e.preventDefault());b.addEventListener('click',()=>{place.value=cityLabel(c[0]);place.selectedCity=c;close();place.dispatchEvent(new Event('change',{bubbles:true}));place.blur();window.AstresAndroid?.hideCityKeyboard?.();});menu.append(b);}menu.hidden=!candidates.length;if(candidates.length)scheduleReveal();}
  place.addEventListener('input',()=>{place.selectedCity=null;suggest();});place.addEventListener('focus',suggest);place.addEventListener('keydown',e=>{if(e.key==='Escape')close();if(e.key==='ArrowDown'&&!menu.hidden){e.preventDefault();menu.querySelector('button')?.focus();}});const leave=()=>setTimeout(()=>{if(document.activeElement!==place&&!menu.contains(document.activeElement))close();},0);place.addEventListener('blur',leave);menu.addEventListener('focusout',leave);
 }
 function setupCities(n){const place=$(`[name=place${n}]`);const list=$(`#cities${n}`);installCityMenu(place,list);addCityClear(place,()=>{for(const k of ['lat','lon','zone'])$(`[name=${k}${n}]`).value='';const offset=$(`[name=offset${n}]`);delete offset.dataset.choiceKey;refreshUTC(n);});
