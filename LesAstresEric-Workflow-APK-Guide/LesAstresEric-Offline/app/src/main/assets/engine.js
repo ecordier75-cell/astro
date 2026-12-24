@@ -85,7 +85,7 @@ return {asc,mc,cusps}}
 function houseOf(lon,cusps){for(let i=0;i<12;i++){let a=cusps[i],b=cusps[(i+1)%12],span=norm(b-a),p=norm(lon-a);if(span>0&&p<span)return i+1}return null}
 // Détermination hors ligne du décalage historique à partir de la base IANA du système.
 // Les heures locales ambiguës lors d'un changement d'heure doivent être vérifiées.
-function historicalOffset(date,time,zone){
+function historicalOffset(date,time,zone,choice){
   const [year,month,day]=date.split('-').map(Number);
   const [hour,minute]=time.split(':').map(Number);
   const target=Date.UTC(year,month-1,day,hour,minute);
@@ -106,13 +106,11 @@ function historicalOffset(date,time,zone){
     const utc=target-candidate*60000;
     if(localAt(utc)===target)matches.push(candidate);
   }
-  if(matches.length===0)throw Error('Heure locale inexistante (changement d’heure) : saisissez un décalage UTC manuel.');
-  if(matches.length>1)throw Error('Heure locale ambiguë (passage à l’heure d’hiver) : choisissez le décalage UTC manuel correspondant à l’acte de naissance.');
-  const offsetMinutes=matches[0];
-  if(!Number.isInteger(offsetMinutes))throw Error('Décalage historique avec secondes : saisissez un décalage UTC manuel approximatif et vérifiez le thème.');
-  if(Math.abs(offsetMinutes)>840)throw Error('Fuseau hors plage autorisée.');
-  const abs=Math.abs(offsetMinutes);
-  return (offsetMinutes<0?'-':'+')+String(Math.floor(abs/60)).padStart(2,'0')+':'+String(abs%60).padStart(2,'0');
+  if(matches.length===0)throw Error('Heure locale inexistante (changement d’heure) : corrigez l’heure locale saisie.');
+  const format=m=>{if(!Number.isInteger(m)||Math.abs(m)>840)throw Error('Décalage historique non pris en charge.');const abs=Math.abs(m);return (m<0?'-':'+')+String(Math.floor(abs/60)).padStart(2,'0')+':'+String(abs%60).padStart(2,'0');};
+  const options=matches.sort((a,b)=>b-a).map(format);
+  if(options.length>1){if(options.includes(choice))return choice;const err=Error('Heure locale ambiguë : choisissez l’un des deux décalages proposés.');err.offsetChoices=options;throw err;}
+  return options[0];
 }
 // Approximation polynomiale de Lahiri moyen, 1900–2100, en degrés.
 function ayanamsa(j){const t=(j-2451545)/36525;return 23.857092351741812+t*(1.3968879572592046+t*(0.0003070909742451625+t*3.367994418714608e-9));}
@@ -127,9 +125,9 @@ if(!input.zone && !/^[+-](0\d|1[0-3]):[0-5]\d$|^[+-]14:00$/.test(input.offset||'
 if(input.lat===null||input.lat===undefined||input.lat===''||input.lon===null||input.lon===undefined||input.lon===''||!Number.isFinite(Number(input.lat))||!Number.isFinite(Number(input.lon))||Math.abs(Number(input.lat))>90||Math.abs(Number(input.lon))>180)throw Error('Coordonnées invalides.');
 if(!['placidus','egales','signes-entiers'].includes(input.houses))throw Error('Maisons inconnues.');
 if(!['tropical','sideral'].includes(input.zodiac))throw Error('Zodiaque inconnu.');
-let offset=input.zone?historicalOffset(input.date,time,input.zone):input.offset;
+let offset=input.zone?historicalOffset(input.date,time,input.zone,input.offsetChoice):input.offset;
 let dt=new Date(input.date+'T'+time+':00'+offset);if(!Number.isFinite(dt.getTime()))throw Error('Date ou heure incorrecte.');let j=jd(dt),pos=positions(j),h=input.time?houses(j,Number(input.lat),Number(input.lon),input.houses):null;let ay=ayanamsa(j);if(input.zodiac==='sideral') {Object.keys(pos).forEach(k=>pos[k]=norm(pos[k]-ay));if(h){h.asc=norm(h.asc-ay);h.mc=norm(h.mc-ay);h.cusps=input.houses==='signes-entiers'?Array.from({length:12},(_,i)=>norm(Math.floor(h.asc/30)*30+i*30)):h.cusps.map(x=>norm(x-ay))}}
-let planets={};for(let [name,longitude] of Object.entries(pos))planets[name]={longitude,signe:SIGNES[Math.floor(longitude/30)],degre:longitude%30,maison:h?houseOf(longitude,h.cusps):null};return {name:input.name||'Consultant',date:input.date,time:input.time||null,place:input.place||'Coordonnées fournies',planets,ascendant:h?{longitude:h.asc,signe:SIGNES[Math.floor(h.asc/30)]}:null,mc:h?.mc,houses:h?.cusps.map((longitude,i)=>({number:i+1,longitude}))||[],zodiac:input.zodiac,houses_system:input.houses,ayanamsa:input.zodiac==='sideral'?ay:null,offset,zone:input.zone||null,utc:dt.toISOString(),jd:j}}
+let planets={};for(let [name,longitude] of Object.entries(pos))planets[name]={longitude,signe:SIGNES[Math.floor(longitude/30)],degre:longitude%30,maison:h?houseOf(longitude,h.cusps):null};return {name:input.name||'Consultant',date:input.date,time:input.time||null,place:input.place||'Coordonnées fournies',planets,ascendant:h?{longitude:h.asc,signe:SIGNES[Math.floor(h.asc/30)]}:null,mc:h?.mc,houses:h?.cusps.map((longitude,i)=>({number:i+1,longitude}))||[],zodiac:input.zodiac,houses_system:input.houses,ayanamsa:input.zodiac==='sideral'?ay:null,offset,offsetChosen:!!input.offsetChoice,zone:input.zone||null,utc:dt.toISOString(),jd:j}}
 const TYPES=[['Conjonction',0,8],['Sextile',60,5],['Carré',90,6],['Trigone',120,6],['Opposition',180,8]];
 function aspects(a,b,cross=false){let out=[];for(let [n,p] of Object.entries(a)){for(let [m,q] of Object.entries(b)){if(!cross&&PLANETS.indexOf(m)<=PLANETS.indexOf(n))continue;let diff=Math.abs(angleDiff(p.longitude,q.longitude));for(let [type,angle,orb] of TYPES){if(Math.abs(diff-angle)<=orb){out.push({a:n,b:m,type,orbe:Math.abs(diff-angle)});break}}}}return out.sort((x,y)=>x.orbe-y.orbe)}
 return {chart,aspects,positions,positionsSlow,jd,houses,norm,historicalOffset,ayanamsa};})();
