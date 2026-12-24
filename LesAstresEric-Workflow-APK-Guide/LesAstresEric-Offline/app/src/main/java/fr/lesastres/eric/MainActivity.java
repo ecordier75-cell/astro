@@ -530,6 +530,15 @@ public class MainActivity extends Activity {
   return gen.generateKey();
  }
  public class Bridge {
+  @android.webkit.JavascriptInterface public void hideCityKeyboard() {
+   runOnUiThread(() -> {
+    android.view.View focused = getCurrentFocus();
+    if (focused != null) {
+     android.view.inputmethod.InputMethodManager imm = (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+     if (imm != null) imm.hideSoftInputFromWindow(focused.getWindowToken(), 0);
+    }
+   });
+  }
   @JavascriptInterface public String loadCycleCache(){try{return getSharedPreferences("cycle_cache_private",MODE_PRIVATE).getString("last","");}catch(Exception e){return "";}}
   @JavascriptInterface public boolean saveCycleCache(String value){if(value==null||value.length()>2000000)return false;try{org.json.JSONObject obj=new org.json.JSONObject(value);if(!obj.has("key")||!obj.has("data"))return false;return getSharedPreferences("cycle_cache_private",MODE_PRIVATE).edit().putString("last",value).commit();}catch(Exception e){return false;}}
   @JavascriptInterface public boolean clearCycleCache(){try{return getSharedPreferences("cycle_cache_private",MODE_PRIVATE).edit().remove("last").commit();}catch(Exception e){return false;}}
