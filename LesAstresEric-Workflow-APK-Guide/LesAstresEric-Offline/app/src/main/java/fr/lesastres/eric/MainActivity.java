@@ -210,6 +210,20 @@ public class MainActivity extends Activity {
  }
  private org.json.JSONObject individualCall(String secret,String invitation) throws Exception {return individualHttp(secret,invitation,"status","",false);}
  private void individualMessage(String message){if(web!=null&&!isDestroyed())web.evaluateJavascript("(function(){var e=document.getElementById('individualStatus');if(e)e.textContent="+org.json.JSONObject.quote(message)+";})()",null);}
+ // 6D388 : affichage aligné sur le serveur 6D384 ; aucun crédit créé côté Android.
+ private String individualCreditStatus(org.json.JSONObject r){
+  String message="Compte actif\nChaque analyse IA nécessite un crédit.";
+  if(!r.has("credits_reels_actifs"))return message+"\nActualisez votre compte pour vérifier les crédits.";
+  boolean real=r.optBoolean("credits_reels_actifs");
+  int commercial=Math.max(0,r.optInt("credits_commerciaux_disponibles"));
+  boolean test=r.optBoolean("credit_pilote_disponible")||r.optBoolean("credit_test_ssv_disponible")||r.optBoolean("credit_test_6d25_disponible")||r.optInt("credits_test_6d25_disponibles")>0||r.optInt("credit_validation_disponible")>0;
+  if(real)message+="\nCrédits commerciaux disponibles : "+commercial;
+  else message+="\nMonétisation réelle désactivée.";
+  if(BuildConfig.DEBUG)message+="\nCrédit de test : "+(test?"disponible":"indisponible");
+  if(!test&&(!real||commercial==0))message+="\nAucun crédit IA disponible. L’interprétation hors connexion reste accessible.";
+  else if(!r.optBoolean("analyse_active"))message+="\nConseiller en ligne indisponible.";
+  return message;
+ }
  private android.widget.TextView accountDebugStatus;
  private void individualRequest(String invite,android.widget.TextView result){
   if(individualBusy||isDestroyed())return;individualBusy=true;if(result!=null)result.setText("Connexion en cours…");
@@ -218,7 +232,7 @@ public class MainActivity extends Activity {
    if(secret.isEmpty())msg="Compte individuel non activé — invitation requise une seule fois.";
    else {
     org.json.JSONObject r=individualCall(secret,invite);org.json.JSONObject a=r.optJSONObject("compte");
-    if(r.optInt("http_status")==200 && a!=null && a.optInt("active")==1){publicMsg="Compte actif\nAnalyse gratuite quotidienne : "+(r.optBoolean("gratuit_disponible")?"disponible":"déjà utilisée")+"\nAnalyses supplémentaires : "+(r.has("credits_commerciaux_disponibles")?String.valueOf(r.optInt("credits_commerciaux_disponibles")):"à vérifier")+"\n"+(r.optBoolean("analyse_active")?"Conseiller en ligne disponible.":"Conseiller en ligne indisponible.");msg="Compte individuel actif : "+a.optString("id")+"\nQuota individuel : "+(r.optBoolean("gratuit_disponible")?"disponible":"utilisé")+" • Solde : "+a.optInt("balance")+(r.has("reservations_incertaines")?"\nCrédit pilote : "+(r.optBoolean("credit_pilote_disponible")?"disponible":"indisponible")+"\nCrédit publicitaire de test : "+(r.optInt("credits_test_6d25_disponibles",r.optBoolean("credit_test_6d25_disponible")?1:0)+" disponible(s)")+"\nCrédits commerciaux disponibles : "+(r.has("credits_commerciaux_disponibles")?String.valueOf(r.optInt("credits_commerciaux_disponibles")):"non renseignés")+"\nCrédit de validation disponible : "+(r.has("credit_validation_disponible")?String.valueOf(r.optInt("credit_validation_disponible")):"non renseigné")+"\nMonétisation réelle : "+(r.optBoolean("credits_reels_actifs")?"active côté serveur":"désactivée")+"\nRéservations incertaines : "+r.optInt("reservations_incertaines"):"")+"\n"+(r.optBoolean("analyse_active")?"Analyses individuelles activées.":"Activation enregistrée. Retrouvez votre compte pour actualiser les analyses.");}
+    if(r.optInt("http_status")==200 && a!=null && a.optInt("active")==1){publicMsg=individualCreditStatus(r);msg="Compte individuel actif : "+a.optString("id")+"\nCrédit requis pour chaque analyse IA • Solde historique : "+a.optInt("balance")+(r.has("reservations_incertaines")?"\nCrédit pilote : "+(r.optBoolean("credit_pilote_disponible")?"disponible":"indisponible")+"\nCrédit publicitaire de test : "+(r.optInt("credits_test_6d25_disponibles",r.optBoolean("credit_test_6d25_disponible")?1:0)+" disponible(s)")+"\nCrédits commerciaux disponibles : "+(r.has("credits_commerciaux_disponibles")?String.valueOf(r.optInt("credits_commerciaux_disponibles")):"non renseignés")+"\nCrédit de validation disponible : "+(r.has("credit_validation_disponible")?String.valueOf(r.optInt("credit_validation_disponible")):"non renseigné")+"\nMonétisation réelle : "+(r.optBoolean("credits_reels_actifs")?"active côté serveur":"désactivée")+"\nRéservations incertaines : "+r.optInt("reservations_incertaines"):"")+"\n"+(r.optBoolean("analyse_active")?"Analyses individuelles activées.":"Activation enregistrée. Retrouvez votre compte pour actualiser les analyses.");}
     else msg="Compte individuel : "+r.optString("error","Réponse serveur invalide")+" (HTTP "+r.optInt("http_status")+")";
    }
   }catch(Exception e){msg="Compte individuel : connexion ou stockage chiffré indisponible. Réessayez sans effacer les données.";}
@@ -254,9 +268,9 @@ public class MainActivity extends Activity {
   android.widget.TextView result=new android.widget.TextView(this);panel.addView(result);
   register.setOnClickListener(v->{String code=invitation.getText().toString().trim();if(!validBetaToken(code)){result.setText("Invitation invalide : 44 caractères requis.");return;}individualRequest(code,result);});
   status.setOnClickListener(v->individualRequest("",result));
-  android.widget.TextView guidance=new android.widget.TextView(this);guidance.setText("Pour une analyse personnalisée, utilisez le conseiller avec votre thème natal calculé. Votre quota et vos crédits restent les mêmes.");panel.addView(guidance);
+  android.widget.TextView guidance=new android.widget.TextView(this);guidance.setText("Pour une analyse personnalisée, utilisez le conseiller avec votre thème natal calculé. Chaque analyse IA nécessite un crédit. L’interprétation hors connexion reste accessible.");panel.addView(guidance);
   android.widget.Button analyse=new android.widget.Button(this);analyse.setText("Ouvrir mon conseiller astrologique");panel.addView(analyse);
-  android.widget.Button obtain=new android.widget.Button(this);obtain.setText("Obtenir une analyse supplémentaire — bientôt disponible");obtain.setEnabled(false);panel.addView(obtain);
+  android.widget.Button obtain=new android.widget.Button(this);obtain.setText("Obtenir un crédit IA — bientôt disponible");obtain.setEnabled(false);panel.addView(obtain);
   android.widget.Button debugToggle=new android.widget.Button(this);debugToggle.setText("Espace de test");if(BuildConfig.DEBUG)panel.addView(debugToggle);
   android.widget.LinearLayout debugPanel=new android.widget.LinearLayout(this);debugPanel.setOrientation(1);debugPanel.setVisibility(android.view.View.GONE);if(BuildConfig.DEBUG)panel.addView(debugPanel);
   accountDebugStatus=new android.widget.TextView(this);debugPanel.addView(accountDebugStatus);debugToggle.setOnClickListener(v->debugPanel.setVisibility(debugPanel.getVisibility()==android.view.View.VISIBLE?android.view.View.GONE:android.view.View.VISIBLE));

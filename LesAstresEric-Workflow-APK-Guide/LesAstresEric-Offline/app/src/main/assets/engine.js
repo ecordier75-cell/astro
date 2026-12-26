@@ -128,6 +128,23 @@ if(!['tropical','sideral'].includes(input.zodiac))throw Error('Zodiaque inconnu.
 let offset=input.zone?historicalOffset(input.date,time,input.zone,input.offsetChoice):input.offset;
 let dt=new Date(input.date+'T'+(time.length===5?time+':00':time)+offset);if(!Number.isFinite(dt.getTime()))throw Error('Date ou heure incorrecte.');let j=jd(dt),pos=positions(j),h=input.time?houses(j,Number(input.lat),Number(input.lon),input.houses):null;let ay=ayanamsa(j);if(input.zodiac==='sideral') {Object.keys(pos).forEach(k=>pos[k]=norm(pos[k]-ay));if(h){h.asc=norm(h.asc-ay);h.mc=norm(h.mc-ay);h.cusps=input.houses==='signes-entiers'?Array.from({length:12},(_,i)=>norm(Math.floor(h.asc/30)*30+i*30)):h.cusps.map(x=>norm(x-ay))}}
 let planets={};for(let [name,longitude] of Object.entries(pos))planets[name]={longitude,signe:SIGNES[Math.floor(longitude/30)],degre:longitude%30,maison:h?houseOf(longitude,h.cusps):null};return {name:input.name||'Consultant',date:input.date,time:input.time||null,place:input.place||'Coordonnées fournies',planets,ascendant:h?{longitude:h.asc,signe:SIGNES[Math.floor(h.asc/30)]}:null,mc:h?.mc,houses:h?.cusps.map((longitude,i)=>({number:i+1,longitude}))||[],zodiac:input.zodiac,houses_system:input.houses,ayanamsa:input.zodiac==='sideral'?ay:null,offset,offsetChosen:!!input.offsetChoice,zone:input.zone||null,utc:dt.toISOString(),jd:j}}
-const TYPES=[['Conjonction',0,8],['Sextile',60,5],['Carré',90,6],['Trigone',120,6],['Opposition',180,8]];
-function aspects(a,b,cross=false){let out=[];for(let [n,p] of Object.entries(a)){for(let [m,q] of Object.entries(b)){if(!cross&&PLANETS.indexOf(m)<=PLANETS.indexOf(n))continue;let diff=Math.abs(angleDiff(p.longitude,q.longitude));for(let [type,angle,orb] of TYPES){if(Math.abs(diff-angle)<=orb){out.push({a:n,b:m,type,orbe:Math.abs(diff-angle)});break}}}}return out.sort((x,y)=>x.orbe-y.orbe)}
+// 6D388 : mêmes orbes pour le thème et ses réactivations natales.
+const NATAL_TYPES=[['Conjonction',0,8],['Sextile',60,4],['Carré',90,5],['Trigone',120,6],['Opposition',180,8]];
+// La synastrie conserve ses orbes historiques ; les transits utilisent tightTransits (2°).
+const SYNASTRY_TYPES=[['Conjonction',0,8],['Sextile',60,5],['Carré',90,6],['Trigone',120,6],['Opposition',180,8]];
+function aspects(a,b,cross=false){
+ const out=[],types=cross?SYNASTRY_TYPES:NATAL_TYPES,luminary=n=>n==='Soleil'||n==='Lune';
+ for(const [n,p] of Object.entries(a)){
+  for(const [m,q] of Object.entries(b)){
+   if(!cross&&PLANETS.indexOf(m)<=PLANETS.indexOf(n))continue;
+   const diff=Math.abs(angleDiff(p.longitude,q.longitude));
+   const bonus=!cross&&(luminary(n)||luminary(m))?2:0;
+   for(const [type,angle,orb] of types){
+    const distance=Math.abs(diff-angle);
+    if(distance<=orb+bonus+1e-9){out.push({a:n,b:m,type,orbe:distance});break;}
+   }
+  }
+ }
+ return out.sort((x,y)=>x.orbe-y.orbe);
+}
 return {chart,aspects,positions,positionsSlow,jd,houses,norm,historicalOffset,ayanamsa};})();
