@@ -1,5 +1,6 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const c=vm.createContext({});vm.runInContext(fs.readFileSync('app/src/main/assets/engine.js','utf8')+';globalThis.Astro=Astro;',c);
+const c=vm.createContext({});vm.runInContext(fs.readFileSync('app/src/main/assets/astronomy.browser.min.js','utf8'),c);
+vm.runInContext(fs.readFileSync('app/src/main/assets/engine.js','utf8')+';globalThis.Astro=Astro;',c);
 const b={name:'Test',date:'2000-01-01',time:'12:00',offset:'+00:00',lat:48.8566,lon:2.3522,zodiac:'tropical',houses:'egales'};
 const x=c.Astro.chart(b);assert.equal(Object.keys(x.planets).length,10);assert.equal(x.houses.length,12);
 for(const p of Object.values(x.planets))assert.ok(p.longitude>=0&&p.longitude<360);

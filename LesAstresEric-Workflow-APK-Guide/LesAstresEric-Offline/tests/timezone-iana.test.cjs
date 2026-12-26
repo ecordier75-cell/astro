@@ -1,5 +1,6 @@
 const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict');
-const ctx=vm.createContext({Intl,Date});vm.runInContext(fs.readFileSync('app/src/main/assets/engine.js','utf8')+';globalThis.Astro=Astro',ctx);
+const ctx=vm.createContext({Intl,Date});vm.runInContext(fs.readFileSync('app/src/main/assets/astronomy.browser.min.js','utf8'),ctx);
+vm.runInContext(fs.readFileSync('app/src/main/assets/engine.js','utf8')+';globalThis.Astro=Astro',ctx);
 const base={name:'Test',date:'2024-07-15',time:'12:00',offset:'+00:00',zone:'Europe/Paris',lat:48.8566,lon:2.3522,zodiac:'tropical',houses:'egales'};
 const a=ctx.Astro.chart(base),b=ctx.Astro.chart({...base,zone:'',offset:'+02:00'});
 assert.ok(Math.abs(a.jd-b.jd)<1e-8);

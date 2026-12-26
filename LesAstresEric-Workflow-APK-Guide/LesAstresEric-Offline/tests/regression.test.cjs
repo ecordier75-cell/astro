@@ -1,5 +1,6 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const ctx=vm.createContext({});
+vm.runInContext(fs.readFileSync('app/src/main/assets/astronomy.browser.min.js','utf8'),ctx);
 vm.runInContext(fs.readFileSync('app/src/main/assets/engine.js','utf8')+';globalThis.Astro=Astro;',ctx);
 const base={name:'Test',date:'2000-01-01',time:'12:00',offset:'+00:00',lat:48.8566,lon:2.3522,zodiac:'tropical',houses:'egales'};
 for(const houses of ['egales','signes-entiers','placidus']){
