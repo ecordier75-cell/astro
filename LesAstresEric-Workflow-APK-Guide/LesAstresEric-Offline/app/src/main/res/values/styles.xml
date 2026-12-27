@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AstresTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:colorAccent">#E4BE76</item>
+        <item name="android:colorBackground">#12243A</item>
+        <item name="android:windowBackground">#071324</item>
+        <item name="android:statusBarColor">#071324</item>
+        <item name="android:navigationBarColor">#071324</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:alertDialogTheme">@style/AstresDialog</item>
+    </style>
+    <style name="AstresDialog" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#E4BE76</item>
+        <item name="android:colorBackground">#12243A</item>
+        <item name="android:colorBackgroundFloating">#12243A</item>
+        <item name="android:textColorPrimary">#F5ECDC</item>
+        <item name="android:textColorSecondary">#B6C3D4</item>
+    </style>
+</resources>
