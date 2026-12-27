@@ -212,16 +212,14 @@ public class MainActivity extends Activity {
  private void individualMessage(String message){if(web!=null&&!isDestroyed())web.evaluateJavascript("(function(){var e=document.getElementById('individualStatus');if(e)e.textContent="+org.json.JSONObject.quote(message)+";})()",null);}
  // 6D388 : affichage aligné sur le serveur 6D384 ; aucun crédit créé côté Android.
  private String individualCreditStatus(org.json.JSONObject r){
-  String message="Compte actif\nChaque analyse IA nécessite un crédit.";
-  if(!r.has("credits_reels_actifs"))return message+"\nActualisez votre compte pour vérifier les crédits.";
+  String message="Compte actif";
+  if(!r.has("credits_reels_actifs"))return message+"\nCrédits IA : à vérifier.";
   boolean real=r.optBoolean("credits_reels_actifs");
   int commercial=Math.max(0,r.optInt("credits_commerciaux_disponibles"));
   boolean test=r.optBoolean("credit_pilote_disponible")||r.optBoolean("credit_test_ssv_disponible")||r.optBoolean("credit_test_6d25_disponible")||r.optInt("credits_test_6d25_disponibles")>0||r.optInt("credit_validation_disponible")>0;
-  if(real)message+="\nCrédits commerciaux disponibles : "+commercial;
-  else message+="\nMonétisation réelle désactivée.";
-  if(BuildConfig.DEBUG)message+="\nCrédit de test : "+(test?"disponible":"indisponible");
-  if(!test&&(!real||commercial==0))message+="\nAucun crédit IA disponible. L’interprétation hors connexion reste accessible.";
-  else if(!r.optBoolean("analyse_active"))message+="\nConseiller en ligne indisponible.";
+  message+="\nCrédits IA disponibles : "+(real?commercial:0);
+  if(BuildConfig.DEBUG&&test)message+="\nCrédit de test disponible.";
+  if(!r.optBoolean("analyse_active"))message+="\nConseiller en ligne indisponible.";
   return message;
  }
  private android.widget.TextView accountDebugStatus;
@@ -268,10 +266,10 @@ public class MainActivity extends Activity {
   android.widget.TextView result=new android.widget.TextView(this);panel.addView(result);
   register.setOnClickListener(v->{String code=invitation.getText().toString().trim();if(!validBetaToken(code)){result.setText("Invitation invalide : 44 caractères requis.");return;}individualRequest(code,result);});
   status.setOnClickListener(v->individualRequest("",result));
-  android.widget.TextView guidance=new android.widget.TextView(this);guidance.setText("Pour une analyse personnalisée, utilisez le conseiller avec votre thème natal calculé. Chaque analyse IA nécessite un crédit. L’interprétation hors connexion reste accessible.");panel.addView(guidance);
+  android.widget.TextView guidance=new android.widget.TextView(this);guidance.setText("Chaque analyse IA nécessite un crédit. Les calculs et interprétations hors connexion restent gratuits.");panel.addView(guidance);
   android.widget.Button analyse=new android.widget.Button(this);analyse.setText("Ouvrir mon conseiller astrologique");panel.addView(analyse);
-  android.widget.Button obtain=new android.widget.Button(this);obtain.setText("Obtenir un crédit IA — bientôt disponible");obtain.setEnabled(false);panel.addView(obtain);
-  android.widget.Button debugToggle=new android.widget.Button(this);debugToggle.setText("Espace de test");if(BuildConfig.DEBUG)panel.addView(debugToggle);
+  android.widget.Button obtain=new android.widget.Button(this);obtain.setText("Regarder une publicité — bientôt disponible");obtain.setEnabled(false);panel.addView(obtain);
+  android.widget.Button debugToggle=new android.widget.Button(this);debugToggle.setText("Outils de test (bêta)");if(BuildConfig.DEBUG)panel.addView(debugToggle);
   android.widget.LinearLayout debugPanel=new android.widget.LinearLayout(this);debugPanel.setOrientation(1);debugPanel.setVisibility(android.view.View.GONE);if(BuildConfig.DEBUG)panel.addView(debugPanel);
   accountDebugStatus=new android.widget.TextView(this);debugPanel.addView(accountDebugStatus);debugToggle.setOnClickListener(v->debugPanel.setVisibility(debugPanel.getVisibility()==android.view.View.VISIBLE?android.view.View.GONE:android.view.View.VISIBLE));
   android.widget.Button pubTest=new android.widget.Button(this);pubTest.setText("Regarder une publicité de test");debugPanel.addView(pubTest);
@@ -288,10 +286,10 @@ public class MainActivity extends Activity {
   android.widget.ScrollView scroll=new android.widget.ScrollView(this);scroll.addView(panel);
   android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("Mon compte — Les Astres d’Éric").setView(scroll).setPositiveButton("Fermer",null).show();
   android.widget.Button recovery=new android.widget.Button(this);recovery.setText("Activation / récupération");panel.addView(recovery,0);recovery.setVisibility(android.view.View.GONE);
-  result.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence t,int start,int count,int after){} public void onTextChanged(CharSequence t,int start,int before,int count){if(t.toString().startsWith("Compte actif")){info.setVisibility(android.view.View.GONE);invitation.setVisibility(android.view.View.GONE);register.setVisibility(android.view.View.GONE);status.setText("Actualiser mon compte");recovery.setVisibility(android.view.View.VISIBLE);}}public void afterTextChanged(android.text.Editable e){}});
+  result.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence t,int start,int count,int after){} public void onTextChanged(CharSequence t,int start,int before,int count){if(t.toString().startsWith("Compte actif")){info.setVisibility(android.view.View.GONE);invitation.setVisibility(android.view.View.GONE);register.setVisibility(android.view.View.GONE);status.setText("Actualiser mes crédits");recovery.setVisibility(android.view.View.VISIBLE);}}public void afterTextChanged(android.text.Editable e){}});
   recovery.setOnClickListener(v->{info.setVisibility(android.view.View.VISIBLE);invitation.setVisibility(android.view.View.VISIBLE);register.setVisibility(android.view.View.VISIBLE);status.setText("Retrouver mon compte");});
   analyse.setOnClickListener(v->{dialog.dismiss();web.evaluateJavascript("document.querySelector('nav button[data-tab=advisor]').click()",null);});
-  for(android.widget.LinearLayout group:new android.widget.LinearLayout[]{panel,debugPanel}){for(int i=0;i<group.getChildCount();i++){android.view.View child=group.getChildAt(i);if(child instanceof android.widget.Button)accountStyle((android.widget.Button)child,child==analyse);else if(child instanceof android.widget.TextView){((android.widget.TextView)child).setTextColor(0xffe4e9ef);if(child instanceof android.widget.EditText)((android.widget.EditText)child).setHintTextColor(0xffaab8ca);}}}
+  for(android.widget.LinearLayout group:new android.widget.LinearLayout[]{panel,debugPanel}){for(int i=0;i<group.getChildCount();i++){android.view.View child=group.getChildAt(i);if(child instanceof android.widget.Button)accountStyle((android.widget.Button)child,child==analyse||child==obtain);else if(child instanceof android.widget.TextView){((android.widget.TextView)child).setTextColor(0xffe4e9ef);if(child instanceof android.widget.EditText)((android.widget.EditText)child).setHintTextColor(0xffaab8ca);}}}
   dialog.setOnDismissListener(d->accountDebugStatus=null);
   individualRequest("",result);
  }
