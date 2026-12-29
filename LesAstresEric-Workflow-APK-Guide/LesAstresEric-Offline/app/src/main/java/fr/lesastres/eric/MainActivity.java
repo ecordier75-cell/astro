@@ -646,10 +646,13 @@ public class MainActivity extends Activity {
    } catch(Exception e){return false;}
   }
 
-  @JavascriptInterface public void printPdf() {
+  @JavascriptInterface public void printPdf() { printPdfNamed("theme-astral"); }
+  @JavascriptInterface public void printPdfNamed(String requestedName) {
+   String clean = requestedName == null ? "" : requestedName.replaceAll("[^a-zA-Z0-9_-]", "-");
+   final String name = clean.isEmpty() ? "Etude-astrologique" : clean.substring(0, Math.min(120, clean.length()));
    runOnUiThread(() -> {
     PrintManager manager = (PrintManager)getSystemService(Context.PRINT_SERVICE);
-    manager.print("Les Astres d'Éric - thème astrologique", web.createPrintDocumentAdapter("theme-astral"), new PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4).build());
+    manager.print(name, web.createPrintDocumentAdapter(name), new PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4).build());
    });
   }
  }
