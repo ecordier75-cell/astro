@@ -203,7 +203,7 @@ public class MainActivity extends Activity {
    String body=invitation.isEmpty()?"action="+action+"&mode="+(deep?"approfondi":"rapide")+"&question="+java.net.URLEncoder.encode(question,"UTF-8"):"action=register&invitation="+java.net.URLEncoder.encode(invitation,"UTF-8");
    try(java.io.OutputStream o=c.getOutputStream()){o.write(body.getBytes(java.nio.charset.StandardCharsets.UTF_8));}
    int code=c.getResponseCode();try(java.io.InputStream in=code==200?c.getInputStream():c.getErrorStream();java.io.ByteArrayOutputStream o=new java.io.ByteArrayOutputStream()){
-    if(in==null)throw new java.io.IOException();byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1){o.write(b,0,n);if(o.size()>(question.startsWith("CYCLES_6D399Z11\n")&&deep?262144:65536))throw new java.io.IOException();}
+    if(in==null)throw new java.io.IOException();byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1){o.write(b,0,n);if(o.size()>((question.startsWith("CYCLES_6D399Z11\n")||question.startsWith("CYCLES_6D399Z12\n"))&&deep?262144:65536))throw new java.io.IOException();}
     org.json.JSONObject r=new org.json.JSONObject(o.toString("UTF-8"));r.put("http_status",code);return r;
    }
   }finally{c.disconnect();}
@@ -581,7 +581,7 @@ public class MainActivity extends Activity {
     betaBusy=true;
     new Thread(()->{String raw;try{
      String t=deviceSecret(false);if(!validBetaToken(t))throw new IllegalArgumentException("Activez votre compte individuel avant de lancer une analyse.");
-     if(prompt.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>(deep&&prompt.startsWith("CYCLES_6D399Z11\n")?32000:8000))throw new IllegalArgumentException("Données trop longues pour le service IA. Réduisez la période pour poursuivre.");
+     if(prompt.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>(deep&&(prompt.startsWith("CYCLES_6D399Z11\n")||prompt.startsWith("CYCLES_6D399Z12\n"))?32000:8000))throw new IllegalArgumentException("Données trop longues pour le service IA. Réduisez la période pour poursuivre.");
      org.json.JSONObject r=individualHttp(t,"","analyse",prompt,deep);if(r.optInt("http_status")!=200)raw=new org.json.JSONObject().put("error",r.optString("error","Service IA indisponible")).toString();
      else raw=new org.json.JSONObject().put("candidates",new org.json.JSONArray().put(new org.json.JSONObject().put("content",new org.json.JSONObject().put("parts",new org.json.JSONArray().put(new org.json.JSONObject().put("text",r.optString("analyse"))))))).toString();
     }catch(Exception e){try{raw=new org.json.JSONObject().put("error",e instanceof IllegalArgumentException?e.getMessage():"Connexion au service IA interrompue. Vérifiez votre quota avant de relancer.").toString();}catch(Exception ignored){raw="{}";}}
