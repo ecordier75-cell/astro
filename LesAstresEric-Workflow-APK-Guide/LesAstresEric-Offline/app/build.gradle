@@ -9,7 +9,7 @@ android {
   minSdk 26
   targetSdk 35
   versionCode = astresVersionCode
-  versionName '3.2-beta6D388'
+  versionName '3.2-beta6D402A2'
  }
  buildFeatures { buildConfig true }
  signingConfigs {
@@ -24,7 +24,7 @@ android {
   }
  }
  buildTypes {
-  debug { if (System.getenv('ASTRES_KEYSTORE_PATH')) signingConfig signingConfigs.permanentBeta; manifestPlaceholders = [admobAppId: "ca-app-pub-3940256099942544~3347511713"] }
+  debug { if (System.getenv('ASTRES_KEYSTORE_PATH')) signingConfig signingConfigs.permanentBeta; manifestPlaceholders = [admobAppId: "ca-app-pub-6133833109928352~1720873136"] }
   release { manifestPlaceholders = [admobAppId: "ca-app-pub-6133833109928352~1720873136"] }
  }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
