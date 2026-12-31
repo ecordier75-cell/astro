@@ -505,18 +505,132 @@ public class MainActivity extends Activity {
   betaBusy=true;result.setText("Connexion en cours…");
   new Thread(()->{String message;try{org.json.JSONObject r=betaCall(token,action,question,deep);int code=r.optInt("http_status");message=code!=200?"HTTP "+code+" : "+r.optString("error","Erreur serveur"):action.equals("status")?"Analyse gratuite : "+(r.optBoolean("gratuit_disponible")?"disponible":"utilisée")+"\nCrédits vérifiés : "+r.optInt("credits_verifies_disponibles"):r.optString("analyse")+"\n\nSource du crédit : "+r.optString("source_credit","inconnue")+"\nDurée serveur : "+r.optDouble("duree_secondes")+" s";}catch(Exception e){message="Connexion impossible ou réponse invalide.";}final String m=message;runOnUiThread(()->{betaBusy=false;if(!isDestroyed()){result.setText(m);refreshQuota();result.post(()->{android.view.ViewParent p=result.getParent();if(p instanceof android.widget.LinearLayout && p.getParent() instanceof android.widget.ScrollView)((android.widget.ScrollView)p.getParent()).smoothScrollTo(0,result.getTop());});}});}).start();
  }
+ // 6D402B1 — données enregistrées dans cette installation Android.
+ // Liste explicite : ne jamais exporter ni effacer les préférences d'authentification,
+ // le compte, les crédits, les paramètres de confidentialité ou les données UMP.
+ private final Object localDataLock=new Object();
+ private int localDataGeneration=0;
+ private boolean dataExportBusy=false;
+ private static final int EXPORT_LOCAL_DATA=742;
+ private static final String DATA_CONTACT="ecordier75@gmail.com";
+ private void dataNotice(String title,String message){
+  if(!isFinishing()&&!isDestroyed())new android.app.AlertDialog.Builder(this).setTitle(title).setMessage(message).setPositiveButton("Fermer",null).show();
+ }
+ private void personalDataCenter(){
+  if(isFinishing()||isDestroyed())return;
+  new android.app.AlertDialog.Builder(this).setTitle("Mes données")
+   .setItems(new String[]{"Exporter mes données locales","Effacer mes données locales","Confidentialité et données du compte"},(d,w)->{
+    if(w==0)confirmLocalExport();else if(w==1)confirmLocalErase();else showDataContact();
+   }).setNegativeButton("Fermer",null).show();
+ }
+ private void confirmLocalExport(){
+  if(dataExportBusy){dataNotice("Exportation","Une exportation est déjà en cours.");return;}
+  new android.app.AlertDialog.Builder(this).setTitle("Exporter mes données locales")
+   .setMessage("Le fichier JSON contiendra les thèmes enregistrés, les entrées du journal et les grands cycles sauvegardés sur cet appareil. Il n’inclura ni les données du compte conservées sur le serveur, ni les résultats non enregistrés, ni les secrets de connexion.\n\nCe fichier n’est pas chiffré : choisissez un emplacement sûr.")
+   .setNegativeButton("Annuler",null).setPositiveButton("Choisir un fichier",(d,w)->{
+    android.content.Intent intent=new android.content.Intent(android.content.Intent.ACTION_CREATE_DOCUMENT);
+    intent.addCategory(android.content.Intent.CATEGORY_OPENABLE);
+    intent.setType("application/json");
+    intent.putExtra(android.content.Intent.EXTRA_TITLE,"Les-Astres-Eric-mes-donnees.json");
+    try{dataExportBusy=true;startActivityForResult(intent,EXPORT_LOCAL_DATA);}
+    catch(Exception e){dataExportBusy=false;dataNotice("Exportation impossible","Le sélecteur de fichiers n’est pas disponible.");}
+   }).show();
+ }
+ private org.json.JSONObject localDataSnapshot() throws org.json.JSONException {
+  synchronized(localDataLock){
+   org.json.JSONObject data=new org.json.JSONObject();
+   data.put("format","Les Astres d’Éric — données locales");
+   data.put("version_format",1);
+   data.put("exporte_le_utc",java.time.Instant.now().toString());
+   data.put("themes_enregistres",new org.json.JSONArray(getSharedPreferences("birth_profiles",MODE_PRIVATE).getString("profiles","[]")));
+   data.put("journal",new org.json.JSONArray(getSharedPreferences("astro_journal",MODE_PRIVATE).getString("entries","[]")));
+   String cycles=getSharedPreferences("cycle_cache_private",MODE_PRIVATE).getString("last","");
+   data.put("grands_cycles_sauvegardes",cycles.isEmpty()?org.json.JSONObject.NULL:new org.json.JSONObject(cycles));
+   return data;
+  }
+ }
+ private void writeLocalExport(android.net.Uri uri){
+  dataExportBusy=true;
+  new Thread(()->{
+   boolean success=false;
+   try{
+    byte[] bytes=localDataSnapshot().toString(2).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    try(java.io.OutputStream out=getContentResolver().openOutputStream(uri,"wt")){
+     if(out==null)throw new java.io.IOException();
+     out.write(bytes);
+    }
+    success=true;
+   }catch(Exception e){/* Ne jamais journaliser de données personnelles. */}
+   final boolean ok=success;
+   runOnUiThread(()->{
+    dataExportBusy=false;
+    dataNotice(ok?"Exportation terminée":"Exportation impossible",ok?
+     "Le fichier JSON a été enregistré à l’emplacement choisi. Conservez-le en lieu sûr.":
+     "Le fichier n’a pas pu être enregistré intégralement. Supprimez tout fichier incomplet éventuel et réessayez.");
+   });
+  }).start();
+ }
+ private void confirmLocalErase(){
+  if(betaBusy||dataExportBusy){dataNotice("Opération en cours","Attendez la fin de l’analyse ou de l’exportation avant d’effacer les données.");return;}
+  new android.app.AlertDialog.Builder(this).setTitle("Effacer mes données locales ?")
+   .setMessage("Cette action effacera définitivement tous les thèmes enregistrés, les entrées du journal et les grands cycles sauvegardés dans l’application. Les saisies et résultats en cours seront réinitialisés.\n\nVotre compte, vos crédits et vos choix de confidentialité seront conservés. Les données du serveur et les fichiers déjà exportés (JSON, PDF, images…) ne seront pas supprimés.\n\nSi vous souhaitez garder une copie, exportez vos données avant de continuer.")
+   .setNegativeButton("Annuler",null).setPositiveButton("Effacer",(d,w)->eraseLocalData()).show();
+ }
+ private void eraseLocalData(){
+  if(betaBusy||dataExportBusy||isFinishing()||isDestroyed()){dataNotice("Opération en cours","Réessayez après la fin des opérations en cours.");return;}
+  boolean ok=true;
+  synchronized(localDataLock){
+   // Invalider les écritures de l'ancienne page, même si un calcul local se termine.
+   localDataGeneration++;
+   String[][] entries={{"birth_profiles","profiles"},{"astro_journal","entries"},{"cycle_cache_private","last"}};
+   for(String[] entry:entries){
+    try{if(!getSharedPreferences(entry[0],MODE_PRIVATE).edit().remove(entry[1]).commit())ok=false;}
+    catch(Exception e){ok=false;}
+   }
+  }
+  // Une nouvelle WebView évite de conserver les formulaires, les résultats et le
+  // chat non enregistré en mémoire. La bannière et l'état UMP restent en place.
+  WebView old=web;
+  LinearLayout parent=(LinearLayout)old.getParent();
+  int index=parent.indexOfChild(old);
+  old.stopLoading();old.removeJavascriptInterface("AstresAndroid");
+  parent.removeView(old);old.destroy();
+  web=createAstresWebView();
+  parent.addView(web,index,new LinearLayout.LayoutParams(-1,0,1));
+  web.loadUrl("file:///android_asset/index.html");
+  dataNotice(ok?"Données locales effacées":"Effacement incomplet",ok?
+   "Les thèmes enregistrés, le journal et les cycles sauvegardés ont été effacés. Votre compte, vos crédits et vos choix de confidentialité sont conservés.":
+   "Certaines données n’ont pas pu être effacées. Vérifiez les thèmes, le journal et les cycles sauvegardés, puis réessayez.");
+ }
+ private void showDataContact(){
+  new android.app.AlertDialog.Builder(this).setTitle("Confidentialité et données du compte")
+   .setMessage("Pour demander l’accès à vos données du serveur, leur rectification ou la suppression de votre compte, contactez Éric Cordier :\n"+DATA_CONTACT+"\n\nN’envoyez jamais de jeton ou de clé de connexion. La demande sera traitée séparément ; aucune suppression du compte n’a lieu en ouvrant votre messagerie.")
+   .setNegativeButton("Fermer",null).setNeutralButton("Politique de confidentialité",(d,w)->{
+    try{startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse("https://astres.jeboost.com/confidentialite.html")));}
+    catch(Exception e){dataNotice("Politique de confidentialité","Consultez https://astres.jeboost.com/confidentialite.html dans votre navigateur.");}
+   }).setPositiveButton("Écrire un e-mail",(d,w)->{
+    android.net.Uri uri=android.net.Uri.parse("mailto:"+DATA_CONTACT+"?subject="+android.net.Uri.encode("Les Astres d’Éric — demande relative à mes données"));
+    try{startActivity(new android.content.Intent(android.content.Intent.ACTION_SENDTO,uri));}
+    catch(Exception e){dataNotice("Contact","Aucune messagerie disponible. Écrivez à "+DATA_CONTACT+".");}
+   }).show();
+ }
+
  private byte[] studioPng;
  @Override protected void onActivityResult(int requestCode,int resultCode,android.content.Intent data){
   super.onActivityResult(requestCode,resultCode,data);
+  if(requestCode==EXPORT_LOCAL_DATA){
+   dataExportBusy=false;
+   if(resultCode==RESULT_OK&&data!=null&&data.getData()!=null)writeLocalExport(data.getData());
+   return;
+  }
   if(requestCode!=741)return;
   byte[] bytes=studioPng;studioPng=null;
   if(resultCode!=RESULT_OK||data==null||data.getData()==null||bytes==null)return;
   try(java.io.OutputStream out=getContentResolver().openOutputStream(data.getData())){if(out==null)throw new java.io.IOException();out.write(bytes);android.widget.Toast.makeText(this,"PNG enregistré",android.widget.Toast.LENGTH_LONG).show();}catch(Exception e){android.widget.Toast.makeText(this,"Enregistrement impossible",android.widget.Toast.LENGTH_LONG).show();}
  }
 
- @Override public void onCreate(Bundle state) {
-  super.onCreate(state);
-  web = new WebView(this);
+ private WebView createAstresWebView(){
+  WebView web = new WebView(this);
   web.setBackgroundColor(0xff071324);
   web.getSettings().setJavaScriptEnabled(true);
   web.getSettings().setAllowFileAccess(true); // Required for bundled android_asset resources
@@ -547,6 +661,11 @@ public class MainActivity extends Activity {
   });
   web.setWebChromeClient(new WebChromeClient());
   web.addJavascriptInterface(new Bridge(), "AstresAndroid");
+  return web;
+ }
+ @Override public void onCreate(Bundle state) {
+  super.onCreate(state);
+  web=createAstresWebView();
   LinearLayout layout=new LinearLayout(this);layout.setOrientation(LinearLayout.VERTICAL);
   layout.addView(web,new LinearLayout.LayoutParams(-1,0,1));
   adSlot=new FrameLayout(this);adSlot.setVisibility(android.view.View.GONE);
@@ -600,6 +719,8 @@ public class MainActivity extends Activity {
   return gen.generateKey();
  }
  public class Bridge {
+  private final int dataGeneration=localDataGeneration;
+  @JavascriptInterface public void openPersonalData(){runOnUiThread(()->{if(dataGeneration==localDataGeneration)personalDataCenter();});}
   @android.webkit.JavascriptInterface public void hideCityKeyboard() {
    runOnUiThread(() -> {
     android.view.View focused = getCurrentFocus();
@@ -610,8 +731,8 @@ public class MainActivity extends Activity {
    });
   }
   @JavascriptInterface public String loadCycleCache(){try{return getSharedPreferences("cycle_cache_private",MODE_PRIVATE).getString("last","");}catch(Exception e){return "";}}
-  @JavascriptInterface public boolean saveCycleCache(String value){if(value==null||value.length()>2000000)return false;try{org.json.JSONObject obj=new org.json.JSONObject(value);if(!obj.has("key")||!obj.has("data"))return false;return getSharedPreferences("cycle_cache_private",MODE_PRIVATE).edit().putString("last",value).commit();}catch(Exception e){return false;}}
-  @JavascriptInterface public boolean clearCycleCache(){try{return getSharedPreferences("cycle_cache_private",MODE_PRIVATE).edit().remove("last").commit();}catch(Exception e){return false;}}
+  @JavascriptInterface public boolean saveCycleCache(String value){if(value==null||value.length()>2000000)return false;try{org.json.JSONObject obj=new org.json.JSONObject(value);if(!obj.has("key")||!obj.has("data"))return false;synchronized(localDataLock){return dataGeneration==localDataGeneration&&getSharedPreferences("cycle_cache_private",MODE_PRIVATE).edit().putString("last",value).commit();}}catch(Exception e){return false;}}
+  @JavascriptInterface public boolean clearCycleCache(){try{synchronized(localDataLock){return dataGeneration==localDataGeneration&&getSharedPreferences("cycle_cache_private",MODE_PRIVATE).edit().remove("last").commit();}}catch(Exception e){return false;}}
 
   @JavascriptInterface public void copyForecast(String text){if(text==null||text.length()>2000000)return;runOnUiThread(()->{android.content.ClipboardManager cm=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);cm.setPrimaryClip(android.content.ClipData.newPlainText("Prévisions",text));});}
   @JavascriptInterface public void shareForecast(String text){if(text==null||text.length()>400000)return;runOnUiThread(()->{android.content.Intent intent=new android.content.Intent(android.content.Intent.ACTION_SEND);intent.setType("text/plain");intent.putExtra(android.content.Intent.EXTRA_TEXT,text);startActivity(android.content.Intent.createChooser(intent,"Partager les prévisions"));});}
@@ -635,6 +756,7 @@ public class MainActivity extends Activity {
   @JavascriptInterface public void ionos(String prompt,boolean deep,String id){
    if(!id.matches("[0-9]+"))return;
    runOnUiThread(()->{
+    if(dataGeneration!=localDataGeneration)return;
     if(aiBlocked()){web.evaluateJavascript("window.receiveAstresIA("+id+","+org.json.JSONObject.quote("{\"error\":\""+AI_BLOCKED_MESSAGE+"\"}")+")",null);return;}
     if(betaBusy){web.evaluateJavascript("window.receiveAstresIA("+id+","+org.json.JSONObject.quote("{\"error\":\"Analyse déjà en cours.\"}")+")",null);return;}
     betaBusy=true;
@@ -657,7 +779,7 @@ public class MainActivity extends Activity {
   @JavascriptInterface public boolean isAiBlocked(){return aiBlocked();}
 
   @JavascriptInterface public String loadJournal(){return getSharedPreferences("astro_journal",MODE_PRIVATE).getString("entries","[]");}
-  @JavascriptInterface public boolean saveJournal(String value){if(value==null||value.length()>1000000)return false;try{new org.json.JSONArray(value);return getSharedPreferences("astro_journal",MODE_PRIVATE).edit().putString("entries",value).commit();}catch(Exception e){return false;}}
+  @JavascriptInterface public boolean saveJournal(String value){if(value==null||value.length()>1000000)return false;try{new org.json.JSONArray(value);synchronized(localDataLock){return dataGeneration==localDataGeneration&&getSharedPreferences("astro_journal",MODE_PRIVATE).edit().putString("entries",value).commit();}}catch(Exception e){return false;}}
 
   @JavascriptInterface public void saveStudioPng(String data){
    if(data==null||!data.startsWith("data:image/png;base64,")||data.length()>16000000)return;
@@ -693,7 +815,7 @@ public class MainActivity extends Activity {
   @JavascriptInterface public boolean saveProfiles(String value) {
    if(value == null || value.length()>500000) return false;
    try { org.json.JSONArray a=new org.json.JSONArray(value); if(a.length()>200)return false;
-    return getSharedPreferences("birth_profiles", Context.MODE_PRIVATE).edit().putString("profiles",a.toString()).commit();
+    synchronized(localDataLock){return dataGeneration==localDataGeneration&&getSharedPreferences("birth_profiles", Context.MODE_PRIVATE).edit().putString("profiles",a.toString()).commit();}
    } catch(Exception e){return false;}
   }
 
